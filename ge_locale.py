@@ -36,6 +36,12 @@ def help_text(tool):
             "daily.py auto status         " + ("Check the project switch." if english else "查询当前项目开关。"),
             "daily.py auto on | off       " + ("Enable or stop automatic recording." if english else "开启或关闭自动记录。"),
             "daily.py status              " + ("Show pending and accepted checks." if english else "查看待审和已确认的检查。"),
+            "daily.py stats               " + ("Per-ID outcomes." if english else "查看逐条效果统计。"),
+            "daily.py retire | restore ID " + ("Retire or restore one reviewed check." if english else "停用或恢复单条已核验经验。"),
+            "daily.py track SKILL         " + ("Count shown hints once per thread." if english else "按会话去重记录提示展示。"),
+            "daily.py use ID              " + ("Record actual adoption." if english else "记录实际采用。"),
+            "daily.py outcome ID success|failure [BEFORE AFTER]  " + ("Optional paired error counts." if english else "可附同组测试前后错误数。"),
+            "daily.py negative ID         " + ("Flag user feedback for review." if english else "用户负面反馈，单条待复核。"),
             "daily.py pause | resume      " + ("Pause or resume learning." if english else "暂停或恢复学习。"),
             "daily.py forget              " + ("Permanently clear project learning data." if english else "永久清除项目学习数据。"),
             "Only a direct tester may verify pending checks." if english else "只有直属测试角色可以核验待审检查。"])

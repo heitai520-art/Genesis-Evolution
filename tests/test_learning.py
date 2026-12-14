@@ -33,8 +33,9 @@ class LearningTests(unittest.TestCase):
         with closing(sqlite3.connect(self.tools.parent / "state_5.sqlite")) as db:
             db.execute("CREATE TABLE threads(id TEXT PRIMARY KEY, agent_path TEXT,"
                        "agent_role TEXT, source TEXT, cwd TEXT)")
-            for lead, folder in self.projects.items():
-                folder.mkdir()
+            for lead in ("a", "a2", "b"):
+                folder = self.projects[lead[0]]
+                folder.mkdir(exist_ok=True)
                 db.execute("INSERT INTO threads VALUES (?, '/root', NULL, NULL, ?)",
                            (lead, str(folder)))
                 source = json.dumps({"subagent": {"thread_spawn": {"parent_thread_id": lead}}})
@@ -59,9 +60,9 @@ class LearningTests(unittest.TestCase):
             self.assertEqual(reply, {"available": False})
         return reply
 
-    def candidate(self):
-        self.assertEqual(self.cli("daily observe bug boundary fail")["state"], "failed")
-        reply = self.cli("daily observe bug boundary pass")
+    def candidate(self, actor="a"):
+        self.assertEqual(self.cli("daily observe bug boundary fail", actor)["state"], "failed")
+        reply = self.cli("daily observe bug boundary pass", actor)
         self.assertEqual(reply["state"], "pending")
         return reply["id"]
 
@@ -98,6 +99,39 @@ class LearningTests(unittest.TestCase):
         rejected = self.cli(f"daily verify {new} reject", "atester")
         self.assertEqual(rejected["state"], "quarantined")
         self.assertEqual(self.cli("daily status")["active"], [])
+
+    def test_rejection_in_another_session_preserves_accepted_signal(self):
+        self.cli("daily auto on")
+        self.cli("daily auto bug boundary fail")
+        first = self.cli("daily auto bug boundary pass")["id"]
+        self.cli(f"daily verify {first} accept", "atester")
+        self.cli("daily auto bug boundary fail", "a2")
+        self.assertEqual([r["tag"] for r in self.cli("daily status")["active"]], ["boundary"])
+        second = self.cli("daily auto bug boundary pass", "a2")["id"]
+        self.assertNotEqual(first, second)
+        self.cli(f"daily verify {second} reject", "atester", denied=True)
+        self.cli(f"daily verify {second} reject", "a2tester")
+        with closing(sqlite3.connect(self.tools / ".daily" / "events.sqlite3")) as db:
+            accepted = db.execute("SELECT id FROM signals WHERE state='accepted'").fetchall()
+        self.assertEqual(accepted, [(first,)])
+        self.assertEqual([r["tag"] for r in self.cli("daily guide lead bug")["local_checks"]],
+                         ["boundary"])
+        self.assertEqual(self.cli("daily guide lead bug", "b")["local_checks"], [])
+
+    def test_parallel_reviews_and_other_project_are_independent(self):
+        first = self.candidate()
+        second = self.candidate("a2")
+        other = self.candidate("b")
+        self.cli(f"daily verify {other} reject", "a2tester", denied=True)
+        self.cli(f"daily verify {second} reject", "btester", denied=True)
+        self.cli(f"daily verify {second} reject", "a2tester")
+        for actor, ticket in (("a", first), ("b", other)):
+            self.assertEqual([r["id"] for r in self.cli("daily status", actor)["pending"]],
+                             [ticket])
+            result = self.cli(f"daily verify {ticket} accept", actor + "tester")
+            self.assertEqual(result["state"], "accepted")
+        self.assertEqual(self.cli("daily status", "a2")["pending"], [])
+        self.cli(f"daily verify {second} accept", "a2tester", denied=True)
 
     def test_auto_is_opt_in_per_project_and_requires_review(self):
         self.assertFalse(self.cli("daily auto status")["enabled"])

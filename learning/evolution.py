@@ -76,7 +76,33 @@ def observe(group):
     return data
 
 
-def learn(rows):
+# Pin case membership and expected labels independently of measured predictions.
+CASE_PINS={
+    "training": {
+        "bug": "cbaddce5e7130528bb0ddc9e7d8098ac386050ca5fd083dbe3b023187df97e4b",
+        "review": "00c9a7daa261a22daa5229da0a160cbca5e18c7e9ca5ee0d69bffda906a0c290",
+        "test": "2f4859c03fc9807912e432320defcf9559af2c4b9f36583a626e70e1079f1804",
+        "db": "6a51197423fd58537469566ffc32ea7188f8b02296ca049a57041322b10d3db6",
+        "win": "cdd5da108916af4c05ad0a80aa4092153cbcb6564eb8c269d30e39b8d0ea71d1",
+        "web": "6baf40c5f8e141a5eccab1fd561eac754666c6f03ee25a7b5ffbc463f0d722a6"
+    },
+    "holdout": {
+        "bug": "41783b331f522c5926e55d0c94f0505cbfd9b4e52aa823c0ebce74bdba36b17e",
+        "review": "ca5cb96871b7b05ecf5a617224338852efad059414d51cd13c6a2a7a077fca84",
+        "test": "17d121ab60e6d8eafdd4be3b9b4bfd3052bd01c10f7eb6d5e3fc98b959bf1ae8",
+        "db": "2723f81d28217f2333ee5121a474b3d19c1aaa5a23a05630b8e972989b64e7d1",
+        "win": "9a86147649bc51f5484ce673facd44cfe30dbc8780bf95039c3362bf1243d47e",
+        "web": "00272d6a6321d7989d35d88cca93277fbbe625f87d219151385b1405a7ed9433"
+    }
+}
+
+
+def fixed_cases(group,skill,rows):
+    labels=sorted((r["id"],r["expected"]) for r in rows)
+    require(digest(labels)==CASE_PINS[group][skill],"benchmark changed")
+
+
+def score(rows):
     # Minimize classification errors over an allowlist. No free-form generated code.
     require(len(rows)>=4 and len({x["id"] for x in rows})==len(rows),"duplicate or missing cases")
     names=("basic","probe","strict")
@@ -86,11 +112,48 @@ def learn(rows):
     truth=sum(x["expected"] for x in rows)
     require(min(truth,len(rows)-truth)>=2,"unbalanced examples")
     errors={n:sum(x["checks"][n]!=x["expected"] for x in rows) for n in names}
-    winner=min(names,key=errors.get)
-    require(winner=="probe" and not errors[winner] and errors["strict"]>0 and
-            sum(x["expected"] and not x["checks"]["basic"] for x in rows)>=2,
-            "insufficient repeatable benefit or regression")
-    return dict(n=len(rows),errors=errors,policy=winner,proof=digest(rows))
+    return errors
+
+
+def passes(rows,errors):
+    return (errors["probe"]==0 and errors["strict"]>0 and
+            sum(x["expected"] and not x["checks"]["basic"] for x in rows)>=2)
+
+
+def learn(rows):
+    errors=score(rows)
+    require(passes(rows,errors),"insufficient repeatable benefit or regression")
+    return dict(n=len(rows),errors=errors,policy="probe",proof=digest(rows))
+
+
+def compare(skill,parent,training,holdout):
+    # Version 1 uses basic. All releases allowed by release() use probe.
+    current="basic" if parent==1 else "probe"
+    require(not {r["id"] for r in training}.intersection(r["id"] for r in holdout),
+            "overlapping cases")
+    result=dict(active=parent,current=current,candidate="probe")
+    better=True
+    for group,rows in (("training",training),("holdout",holdout)):
+        fixed_cases(group,skill,rows)
+        errors=score(rows)
+        delta=errors[current]-errors["probe"]
+        regressions=sum(r["checks"][current]==r["expected"]!=r["checks"]["probe"] for r in rows)
+        better &= passes(rows,errors) and delta>0 and regressions==0
+        result[group]=dict(n=len(rows),baseline_errors=errors["basic"],
+                           current_errors=errors[current],candidate_errors=errors["probe"],
+                           errors_removed=delta,regressions=regressions,proof=digest(rows))
+    result["decision"]="eligible" if better else "keep_active"
+    return result
+
+
+def evaluate(root,keys):
+    for k in keys:
+        pin(root,k)
+    code=sources(root)
+    training=observe("training")
+    holdout=observe("holdout")
+    require(code==sources(root),"source changed during evaluation")
+    return {k:compare(k,active(root,k)[0],training[k],holdout[k]) for k in keys}
 
 
 def extract_cases(k,rows):
@@ -201,6 +264,7 @@ def change(db,root,op,keys,version=None,actor=None):
             event(db,k,op,parent,{"target":v})
             report[k]={"active":v}
             continue
+        fixed_cases("training",k,training[k])
         item=dict(pin=pin(root,k),training=learn(training[k]),sources=code,
                   examples=extract_cases(k,training[k]))
         item["guide"]=CARDS[k]+"\n回归样本："+"；".join(EXAMPLES[i] for i in item["examples"])+"。"
@@ -218,9 +282,9 @@ def change(db,root,op,keys,version=None,actor=None):
         v=version
         release(db,k,v,h,root)
         require(v>parent,"use rollback for older versions")
-        require(not {x["id"] for x in training[k]}.intersection(x["id"] for x in validation[k]),
-                "overlapping cases")
-        evidence=dict(parent=parent,release=h,validation=learn(validation[k]))
+        comparison=compare(k,parent,training[k],validation[k])
+        require(comparison["decision"]=="eligible","no strict improvement; active preserved")
+        evidence=dict(parent=parent,release=h,validation=learn(validation[k]),comparison=comparison)
         if op=="verify":
             require(actor and actor["role"]=="tester","independent validator required")
             evidence["validator"]=actor
@@ -237,7 +301,7 @@ def change(db,root,op,keys,version=None,actor=None):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=("extract","verify","promote","rollback","status"))
+    parser.add_argument("action",choices=("extract","verify","promote","rollback","status","evaluate"))
     parser.add_argument("skill",choices=(*CARDS,"all"))
     parser.add_argument("version",type=int,nargs="?")
     a=parser.parse_args()
@@ -247,7 +311,9 @@ def main():
         role=engineering.current_role()
         require(role==("tester" if a.action=="verify" else "lead"),"role denied")
         require((a.action in ("verify","promote"))==(a.version is not None),"version argument")
-        if a.action=="status":
+        if a.action=="evaluate":
+            result=evaluate(ROOT,keys)
+        elif a.action=="status":
             result={k:active(ROOT,k)[0] for k in keys}
         else:
             with closing(open_db(ROOT)) as db,db:

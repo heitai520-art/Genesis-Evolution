@@ -63,6 +63,12 @@ def init(db):
     CREATE TABLE IF NOT EXISTS signals(
       id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, owner TEXT,
       skill TEXT, tag TEXT, state TEXT, stamp INTEGER);
+    CREATE TABLE IF NOT EXISTS outcomes(
+      signal INTEGER NOT NULL REFERENCES signals(id) ON DELETE CASCADE,
+      viewer TEXT NOT NULL, shown INTEGER NOT NULL, adopted INTEGER,
+      result TEXT CHECK(result IN ('success','failure')), finished INTEGER,
+      negative INTEGER NOT NULL DEFAULT 0, before_errors INTEGER, after_errors INTEGER,
+      PRIMARY KEY(signal,viewer));
     CREATE UNIQUE INDEX IF NOT EXISTS pending_once ON signals(project,owner,skill,tag)
       WHERE state IN ('failed','pending');
     """)
@@ -82,29 +88,98 @@ def paused(db,key):
     return bool(db.execute("SELECT 1 FROM projects WHERE project=? AND paused=1",(key,)).fetchone())
 
 
+def statistics(db,key,now,skill=None):
+    # Older databases can serve read-only guides before the first write.
+    modern=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='outcomes'").fetchone()
+    join=("LEFT JOIN outcomes o ON o.signal=s.id" if modern else
+          "LEFT JOIN (SELECT NULL viewer,NULL adopted,NULL result,NULL finished,"
+          "NULL negative,NULL before_errors,NULL after_errors) o ON 0")
+    rows=db.execute(f"""SELECT s.id,s.skill,s.tag,s.state,s.stamp,s.owner,
+        COUNT(o.viewer),COUNT(o.adopted),COUNT(o.result),
+        COUNT(CASE WHEN o.result='success' THEN 1 END),
+        MAX(CASE WHEN o.result='success' THEN o.finished END),
+        COALESCE(SUM(o.negative),0),COUNT(o.before_errors),
+        SUM(o.before_errors-o.after_errors)
+        FROM signals s {join}
+        WHERE s.project=? AND s.stamp>? AND (? IS NULL OR s.skill=?)
+        AND s.state IN ('accepted','retired','suspended','review')
+        GROUP BY s.id ORDER BY s.stamp DESC,s.id DESC""",(key,now-VALID,skill,skill))
+    for i,k,t,state,stamp,owner,seen,used,n,wins,last,neg,pairs,delta in rows:
+        yield owner,dict(id=i,skill=k,tag=t,state=state,accepted_at=stamp,
+                         shown=seen,used=used,completed=n,successes=wins,
+                         success_rate=wins/n if n else None,last_success=last,
+                         negative=neg,comparisons=pairs,errors_reduced=delta)
+
+
 def hints(db,key,now,skill=None):
     if paused(db,key):
         return []
-    rows=db.execute("""SELECT skill,tag,count(distinct owner),count(*) FROM signals
-        WHERE project=? AND state='accepted' AND stamp>? AND (? IS NULL OR skill=?)
-        GROUP BY skill,tag ORDER BY 3 DESC,max(stamp) DESC,tag""",(key,now-VALID,skill,skill))
+    groups={}
+    for owner,item in statistics(db,key,now,skill):
+        if item["state"]=="accepted":
+            groups.setdefault((item["skill"],item["tag"]),[]).append((owner,item))
+
+    def rank(item):
+        # One prior success and failure limit the impact of tiny samples.
+        return ((item["successes"]+1)/(item["completed"]+item["negative"]+2),
+                item["last_success"] or 0,item["accepted_at"],item["id"])
+
+    def priority(pair):
+        records=pair[1]
+        score,last,stamp,_=max(rank(item) for _,item in records)
+        return (-score,-len({owner for owner,_ in records}),-last,-stamp,pair[0])
+
+    rows=[]
+    for (k,t),records in sorted(groups.items(),key=priority):
+        best=max((item for _,item in records),key=rank)
+        rows.append((k,t,len({owner for owner,_ in records}),len(records),best["id"]))
     if ge_locale.language(ROOT)=="en":
-        return [dict(skill=k,tag=t,threads=n,revision=v,
+        return [dict(id=i,skill=k,tag=t,threads=n,revision=v,
                      advice=ge_locale.FOCUS[k]+" "+ge_locale.CHECK[t]+
                      (" Confirmed independently more than once. Prioritize this case for regression testing." if n>=2 else ""))
-                for k,t,n,v in rows]
-    return [dict(skill=k,tag=t,threads=n,revision=v,
+                for k,t,n,v,i in rows]
+    return [dict(id=i,skill=k,tag=t,threads=n,revision=v,
                  advice=FOCUS[k]+"。"+CHECK[t]+"。"+("多次独立确认，优先将该反例纳入回归测试。" if n>=2 else ""))
-            for k,t,n,v in rows]
+            for k,t,n,v,i in rows]
+
+
+def measure(db,key,thread,args,now):
+    action=args[0]
+    if action=="track":
+        checks=hints(db,key,now,args[1])[:2]
+        db.executemany("INSERT OR IGNORE INTO outcomes(signal,viewer,shown) VALUES(?,?,?)",
+                       [(item["id"],thread,now) for item in checks])
+        return dict(local_checks=checks)
+
+    i=int(args[1])
+    need(db.execute("SELECT 1 FROM signals WHERE id=? AND project=? AND state='accepted'",
+                    (i,key)).fetchone())
+    pair=(i,thread)
+    if action=="use":
+        change=db.execute("""UPDATE outcomes SET adopted=? WHERE signal=? AND viewer=?
+                             AND adopted IS NULL""",(now,*pair))
+    elif action=="negative":
+        change=db.execute("""UPDATE outcomes SET negative=1 WHERE signal=? AND viewer=?
+                             AND negative=0""",pair)
+        db.execute("UPDATE signals SET state='review' WHERE id=?",(i,))
+    else:
+        before,after=map(int,args[3:]) if len(args)==5 else (None,None)
+        change=db.execute("""UPDATE outcomes SET result=?,finished=?,before_errors=?,after_errors=?
+                             WHERE signal=? AND viewer=? AND adopted IS NOT NULL AND result IS NULL""",
+                          (args[2],now,before,after,*pair))
+    need(change.rowcount==1)
+    return dict(id=i,recorded=action)
 
 
 def act(db,args,who,now):
     role,project,owner=who
     db.execute("BEGIN IMMEDIATE")
-    db.execute("""DELETE FROM signals WHERE stamp<=? OR
-                  (state IN ('failed','pending','void') AND stamp<=?)""",(now-VALID,now-TTL))
     key,thread=keys(db,project,owner)
     action=args[0]
+    if action not in ("stats","status") and args!=["auto","status"]:
+        db.execute("""DELETE FROM signals WHERE project=? AND (stamp<=? OR
+                      (state IN ('failed','pending','void') AND stamp<=?))""",
+                   (key,now-VALID,now-TTL))
     automatic=action=="auto"
     if action=="forget" or args==["auto","off"]:
         db.execute("DELETE FROM auto_feedback WHERE project=?",(key,))
@@ -148,10 +223,19 @@ def act(db,args,who,now):
             db.execute("UPDATE signals SET state='void' WHERE project=? AND state IN ('failed','pending')",(key,))
         db.execute("INSERT OR REPLACE INTO projects VALUES(?,?)",(key,int(action!="resume")))
         return dict(ok=True,paused=action!="resume")
-    if action=="rollback":
-        db.execute("UPDATE signals SET state='void' WHERE project=? AND skill=? AND state IN ('pending','failed','accepted','suspended')",(key,args[1]))
-        return dict(ok=True)
+    if action=="stats":
+        return dict(records=[item for _,item in statistics(db,key,now)])
     need(not paused(db,key))
+    if action in ("retire","restore"):
+        targets=("accepted","review","suspended") if action=="retire" else ("retired","review","suspended")
+        state="retired" if action=="retire" else "accepted"
+        changed=db.execute("""UPDATE signals SET state=? WHERE project=? AND id=?
+                              AND state IN (?,?,?)""",(state,key,int(args[1]),*targets))
+        need(changed.rowcount==1)
+        return dict(id=int(args[1]),state=state)
+    if action in ("track","use","outcome","negative"):
+        need(db.execute("SELECT 1 FROM auto_feedback WHERE project=?",(key,)).fetchone())
+        return measure(db,key,thread,args,now)
     if action=="observe":
         _,skill,t,result=args
         row=db.execute("""SELECT id,state FROM signals WHERE project=? AND owner=?
@@ -160,12 +244,6 @@ def act(db,args,who,now):
             marked=db.execute("SELECT 1 FROM auto_signals WHERE id=?",(row[0],)).fetchone()
             need(bool(marked)==automatic)
         if result=="fail":
-            # Never recommend an unresolved rule or accept a stale parallel review.
-            db.execute("""UPDATE signals SET state='suspended' WHERE project=? AND skill=?
-                          AND tag=? AND state='accepted'""",(key,skill,t))
-            db.execute("""UPDATE signals SET state='void' WHERE project=? AND skill=?
-                          AND tag=? AND owner<>? AND state IN ('pending','failed')""",
-                       (key,skill,t,thread))
             if row and row[1]=="pending":
                 db.execute("UPDATE signals SET state='void' WHERE id=?",(row[0],))
                 row=None
@@ -183,18 +261,22 @@ def act(db,args,who,now):
         AND state='pending' AND stamp>?""",(int(number),key,thread,now-TTL)).fetchone()
     need(row)
     if decision=="reject":
-        db.execute("""UPDATE signals SET state='void' WHERE project=? AND skill=?
-          AND tag=? AND state IN ('accepted','pending','failed','suspended')""",(key,*row))
+        db.execute("UPDATE signals SET state='void' WHERE id=?",(int(number),))
         return dict(state="quarantined")
-    db.execute("""UPDATE signals SET state='accepted' WHERE project=? AND skill=?
-                  AND tag=? AND state='suspended'""",(key,*row))
     db.execute("UPDATE signals SET state='accepted',stamp=? WHERE id=?",(now,int(number)))
     return dict(state="accepted")
 
 
+def numeric(value,limit=18):
+    return value.isascii() and value.isdigit() and len(value)<=limit
+
+
 def validate(args):
-    allowed=(len(args)==1 and args[0] in ("status","pause","resume","forget") or
-             len(args)==2 and args[0]=="rollback" and args[1] in FOCUS or
+    allowed=(len(args)==1 and args[0] in ("status","stats","pause","resume","forget") or
+             len(args)==2 and args[0]=="track" and args[1] in FOCUS or
+             len(args)==2 and args[0] in ("retire","restore","use","negative") and numeric(args[1]) or
+             len(args) in (3,5) and args[0]=="outcome" and numeric(args[1])
+             and args[2] in ("success","failure") and all(numeric(x,4) for x in args[3:]) or
              len(args)==3 and args[0]=="guide" and args[1] in ROLES and args[2] in FOCUS or
              len(args)==3 and args[0]=="verify" and args[1].isascii() and args[1].isdigit()
              and 0<len(args[1])<=18 and args[2] in ("accept","reject") or
