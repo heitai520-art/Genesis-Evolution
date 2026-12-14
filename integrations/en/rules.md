@@ -1,4 +1,4 @@
-## Genesis Evolution V2.5
+## Genesis Evolution V3.0
 The lead verifies results. Handle simple tasks directly. Delegate as needed to researcher, architect, implementer, reviewer and tester. One writer per target. Inherit model and permissions, never impersonate a role, and follow the user's preferred language.
 Only for authorized, non-sensitive projects. At the project root set $ge = "$HOME/.codex/genesis-v2/daily.py" in PowerShell. Use python -I -B "$ge" guide lead <bug|web|review|test|db|win> as needed. If necessary substitute py -3 after checking Python 3.11+. Guides grant no permissions. Use read_only as reference only. Continue normally if unavailable.
 Only the lead may run python -I -B "$ge" auto on or auto off when explicitly requested. With the same prefix check auto status before recording. Require enabled and not paused. Skip chat, opt-outs, private or unclear tasks and failed checks. Never bypass with observe.

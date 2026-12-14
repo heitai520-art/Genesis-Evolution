@@ -1,14 +1,45 @@
-# Genesis Evolution V2.5
+# Genesis Evolution V3.0
 
 Developed with assistance from [OpenAI Codex](https://openai.com/codex/) · 由 [OpenAI Codex](https://openai.com/codex/) 协助开发
 
-[English](#english) · [简体中文](#中文) · [Download V2.5 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.5.0.zip) · [MIT](LICENSE)
+[English](#english) · [简体中文](#中文) · [Download V3.0 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.0.0.zip) · [MIT](LICENSE)
 
 ## English
 
 Genesis Evolution adds six engineering roles, task guides and project-specific regression checks to Codex on Windows. **Automatic learning starts off.** Each project has its own switch. Choose English or Simplified Chinese at installation. Both languages include the installer, diagnostics, six engineering guides, all six role instructions and the built-in regression hints.
 
-### Project maps and log search in V2.5
+### V3.0 — autonomous checklist experiments
+
+The Advanced profile can search for up to two existing checks to move to the front of a project's guide. The [optimizer](ge_optimizer.py) borrows feedback-guided revision from [GEPA](https://github.com/gepa-ai/gepa) and the measured trial loop from [autoresearch](https://github.com/karpathy/autoresearch). It uses a fixed bilingual vocabulary and local Python. No model calls, generated code, global rule edits or background daemon. Each run is explicitly started. Human approval remains a workflow requirement for activation.
+
+**Example.** In a synthetic replay six independent sessions reported successful use of `boundary`. The candidate earned +4 on training and +2 on holdout over an empty priority list. A later failure from a returning training session blocked the change. These points measure historical matches to priority tags. They do not measure model quality, a causal improvement, or savings.
+
+#### Run a project experiment
+
+Choose **Advanced** at install. In an authorized, non-sensitive project with `daily.py auto on`, use the original local Codex lead at the project root. Replace `$PWD` with `$HOME` for a global installation. See the outcome commands below to collect real evidence.
+
+```powershell
+$ev = "$PWD/.codex/genesis-v2/evolve_ge.py"
+python -I -B "$ev" status bug
+python -I -B "$ev" run bug 12
+```
+
+Use `bug`, `web`, `review`, `test`, `db` or `win`. The last number caps trials (1–24, default 12). Each trial replays a different combination in memory without changing the live guide.
+
+| Decision | Next step |
+| --- | --- |
+| `insufficient` | Keep collecting actual outcomes. At least four training sessions and two newer holdout sessions are needed per category. |
+| `keep_active` | Keep the current order. No qualifying improvement. |
+| `blocked` | A matching experiment was recently rejected or rolled back. Review the evidence. |
+| `eligible` | Review `candidate`, both scores and the returned `id`. No change is live yet. |
+
+1. A direct tester of the proposing lead independently checks relevant cases and counterexamples, then runs `verify ID` or `reject ID` with the same command prefix. Replace ID with the actual number.
+2. Only after explicit approval, the original lead runs `promote ID` within 24 hours. Verification and activation replay the evidence and check the code fingerprint. Changed inputs require a fresh run. A promoted tag sets `priority=true` in `daily.py guide` and `track`.
+3. Use `rollback bug` to restore the previous valid priority list or ordinary ranking. Reporting a failure, negative feedback or retirement on a prioritized tag drops affected policies back to ordinary ranking. Pause, auto off and forget clear project experiments. Only forget erases the underlying project learning history.
+
+The latest third of distinct sessions by first observation is held out. Each selected success earns one point, each selected failure or negative report loses one, other events score zero. New tags require at least two successful training sessions and no training failure. Only the training winner reaches holdout per run. Both scores must strictly improve without any newly prioritized failure, including late failures from older sessions. Repeated runs can reuse evidence, so validate on fresh work. `guide` reads and initial approvals alone supply no outcomes.
+
+### Project maps and log search
 
 Use Standard or Advanced in a local Codex session at the project root. For a global install replace `$PWD` with `$HOME`. Choose an authorized, non-sensitive directory. Substitute real paths and a non-secret search term.
 
@@ -57,7 +88,7 @@ Replace the sample path with your own. **Project** writes `AGENTS.md` (marked bl
 | --- | --- | --- |
 | 1 | basic | Six roles and read-only guides |
 | 2 | standard | Basic plus project maps, log search and optional regression hints |
-| 3 | advanced | Standard plus experimental tools. Hooks and sharing require separate setup |
+| 3 | advanced | Standard plus autonomous checklist experiments and advanced tools. Hooks and sharing require separate setup |
 
 See [Codex subagents](https://developers.openai.com/codex/subagents) and [AGENTS.md](https://developers.openai.com/codex/guides/agents-md).
 
@@ -122,7 +153,7 @@ Check for `enabled=true` and `paused=false`. A new project usually has empty `pe
 | `pause` / `resume` | Pause or resume project learning. Pausing invalidates unfinished records. Check the switch again after resuming |
 | `forget` | Erase this project's learning records and pause. Use only if you intend to delete them. Resuming cannot restore them |
 
-The switch covers the V2.5 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
+The switch covers the V3.0 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
 
 ### Manage individual checks and measure results
 
@@ -172,7 +203,7 @@ Source map for contributors — [learning](learning/), [legacy hooks](legacy/), 
 
 ### 5. Update or uninstall
 
-- **Managed V2.1–V2.4 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
+- **Managed V2.1–V2.5 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
 - **Manual or customized installation:** Back up the runtime, role TOMLs and AGENTS.md. For a clean Git clone, inspect `git status`, run `git pull --ff-only` and launch the installer. Identical pre-existing files remain yours. Merge custom roles and old rules manually. Try a separate Windows account first if unsure.
 - **Privacy:** The local regression database holds keyed project and session digests, categories, states and timestamps. The skill vault uses Windows DPAPI. Keep hidden data folders, databases, logs and session records private. Uninstall preserves local data, so a previously enabled switch may return after reinstalling. Use `auto off` first if needed.
 
@@ -190,7 +221,7 @@ Run the [isolated tests](tests/) from the repository root. They use temporary di
 python -I -B -m unittest discover -s tests -v
 ```
 
-V2.5 passed 84 tests on Windows with Python 3.13.17. Additional checks covered both menus, V2.4 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
+V3.0 passed 97 tests on Windows with Python 3.13.17. Additional checks covered both menus, V2.5 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
 
 ---
 
@@ -198,9 +229,40 @@ V2.5 passed 84 tests on Windows with Python 3.13.17. Additional checks covered b
 
 在 Windows 上为 Codex 配置六角色协作、工程指南和项目级回归学习。安装时可选简体中文或英文。安装器、环境诊断、六类工程指南、六角色指令和内置回归提示会使用所选语言。**自动学习默认关闭，按项目开启。**
 
-[下载 V2.5 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.5.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
+[下载 V3.0 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.0.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
 
-### V2.5 项目地图与日志检索
+### V3.0 自主进化引擎
+
+高级版可以从本项目已核验的检查项中选出最多两个优先标签，让它们排在指南前面。[优化器](ge_optimizer.py)借鉴 [GEPA](https://github.com/gepa-ai/gepa) 根据反馈修订候选的方法和 [autoresearch](https://github.com/karpathy/autoresearch) 的对照实验流程。每次由用户授权启动，在本机用固定双语词表搜索，不调用模型、不生成可执行代码、不改全局规则、不安装后台服务。启用变更前仍须获得用户批准。
+
+**合成示例**　六个独立会话都报告成功采用 `boundary`。相对空的优先列表，候选在训练组得到 +4 分，在保留组得到 +2 分。若早期会话随后报告一次失败，该候选就会被拦截。分数只表示优先标签与历史结果的匹配情况，无法证明模型能力、真实收益或额度节省。
+
+#### 在项目中运行实验
+
+安装时选择**高级版**。仅在已授权、非敏感且已启用 `daily.py auto on` 的项目中，由本地 Codex 主会话在项目根目录执行。全局安装请把 `$PWD` 换成 `$HOME`。实际结果的记录方式见下文。
+
+```powershell
+$ev = "$PWD/.codex/genesis-v2/evolve_ge.py"
+python -I -B "$ev" status bug
+python -I -B "$ev" run bug 12
+```
+
+类别可选 `bug`、`web`、`review`、`test`、`db` 或 `win`。最后一个数字限制试验次数，范围 1–24，默认 12。每次试验在内存里回放一种候选组合，不修改正在使用的指南。
+
+| 决策 | 后续操作 |
+| --- | --- |
+| `insufficient` | 证据不足。每个类别至少需要 4 个训练会话和 2 个较新的保留会话。 |
+| `keep_active` | 没有符合条件的改进，维持现有排序。 |
+| `blocked` | 相同证据下的候选近期被拒绝或撤回，先检查原因。 |
+| `eligible` | 检查 `candidate`、两组得分和 `id`。候选尚未生效。 |
+
+1. 原主会话的直属测试员独立验证适用场景与反例，再用相同命令前缀执行 `verify ID` 或 `reject ID`。ID 换成实际编号。
+2. 用户明确批准后，原主会话在候选生成后 24 小时内执行 `promote ID`。验证和启用时都会重新计算并核对证据与代码摘要。输入发生变化需要重新实验。生效后，`daily.py guide` 和 `track` 会以 `priority=true` 标出优先项。
+3. 主会话执行 `rollback bug` 可恢复上一份仍有效的列表，或回到常规排序。优先标签收到失败报告、明确负面反馈或被停用时，受影响策略自动撤回。暂停、关闭自动学习或清除项目时会删除该项目实验。只有清除操作会一并抹去原有项目学习记录。
+
+按会话首次出现顺序，将最新约三分之一的独立会话留作验证。命中优先标签的成功结果计 +1，失败或负面反馈计 −1，其他记录计 0。新增标签至少需要两个训练会话成功支持，且无训练失败。每轮只把训练优胜方案送入保留组。两组必须严格提分，且不能新引入失败。即使旧会话在分组后才报告失败，也会执行否决检查。重复实验可能复用相同数据，仍需用新任务验证。仅阅读指南或审核通过不会生成使用结果。
+
+### 项目地图与日志检索
 
 标准版和高级版可在本地 Codex 会话的项目根目录使用。全局安装请将 `$PWD` 换成 `$HOME`。仅选择已授权且不含敏感信息的目录，请替换示例路径，关键词中不要包含秘密。
 
@@ -249,7 +311,7 @@ python -I -B "$ctx" log logs/build.log ERROR 6
 | --- | --- | --- |
 | 1 | 基础版 basic | 六角色和只读指南 |
 | 2 | 标准版 standard | 增加项目地图、日志检索和可选回归提醒 |
-| 3 | 高级版 advanced | 增加实验工具，钩子与共享仍需另行配置 |
+| 3 | 高级版 advanced | 增加自主进化引擎与高级工具，钩子与共享仍需另行配置 |
 
 #### 安装后切换语言
 
@@ -314,7 +376,7 @@ python -I -B "$ge" status
 | `pause` / `resume` | 暂停或恢复项目学习。暂停会作废未完成记录，恢复后重新检查开关 |
 | `forget` | 清除本项目学习数据并暂停，无法通过 resume 找回。请仅在确认删除时使用 |
 
-自动学习开关只管理 V2.5 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
+自动学习开关只管理 V3.0 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
 
 ### 逐条管理经验与统计长期效果
 
@@ -364,7 +426,7 @@ python -I -B "$PWD/.codex/genesis-v2/doctor.py"
 
 ### 五、升级、卸载与数据保护
 
-- **V2.1–V2.4 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
+- **V2.1–V2.5 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
 - **手动安装或自定义配置**：先备份原工具目录、角色 TOML 和 AGENTS.md。若原目录是干净的 Git 克隆，可先检查 `git status`，再从该仓库执行 `git pull --ff-only` 并运行安装器。原地已有的相同文件仍归用户管理。自定义角色、旧规则或不同内容的旧文件需人工合并。不能确认差异时保留原配置，先在独立用户环境试装。
 - **隐私**：本地回归库包含项目和会话的带密钥摘要、分类、状态与时间。开放技能库依赖 Windows DPAPI。不要上传隐藏数据目录、数据库、会话记录或日志。卸载会保留本地数据，再安装后原有项目开关也可能恢复，需要时先执行 `auto off`。
 
@@ -382,4 +444,4 @@ python -I -B "$PWD/.codex/genesis-v2/setup_ge.py" --uninstall
 python -I -B -m unittest discover -s tests -v
 ```
 
-V2.5 在 Windows、Python 3.13.17 下通过 84 项测试。另测了双语安装菜单、V2.4 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。
+V3.0 在 Windows、Python 3.13.17 下通过 97 项测试。另测了双语安装菜单、V2.5 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。

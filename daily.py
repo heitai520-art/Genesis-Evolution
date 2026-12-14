@@ -111,6 +111,33 @@ def statistics(db,key,now,skill=None):
                          negative=neg,comparisons=pairs,errors_reduced=delta)
 
 
+def experiments_exist(db):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='experiments'").fetchone()
+
+
+def active_policy(db,key,skill,now):
+    if skill and experiments_exist(db) and ge_paths.profile()=="advanced":
+        row=db.execute("""SELECT id,tags FROM experiments WHERE project=? AND skill=?
+                          AND state='active' AND expires>?
+                          AND EXISTS(SELECT 1 FROM auto_feedback WHERE project=?)""",
+                       (key,skill,now,key)).fetchone()
+        if row:
+            tags=json.loads(row[1])
+            need(type(tags) is list and len(tags)<=2 and all(t in CHECK for t in tags))
+            return row[0],tags
+    return None,[]
+
+
+def reset_policy(db,key,signal):
+    if not experiments_exist(db):
+        return
+    skill,tag=db.execute("SELECT skill,tag FROM signals WHERE project=? AND id=?",(key,signal)).fetchone()
+    for i,raw in db.execute("""SELECT id,tags FROM experiments WHERE project=? AND skill=?
+                              AND state IN ('active','prior','verified','pending')""",(key,skill)).fetchall():
+        if tag in json.loads(raw):
+            db.execute("UPDATE experiments SET state='reverted' WHERE id=?",(i,))
+
+
 def hints(db,key,now,skill=None):
     if paused(db,key):
         return []
@@ -124,21 +151,25 @@ def hints(db,key,now,skill=None):
         return ((item["successes"]+1)/(item["completed"]+item["negative"]+2),
                 item["last_success"] or 0,item["accepted_at"],item["id"])
 
+    boosts={k:active_policy(db,key,k,now)[1] for k in {k for k,_ in groups}}
+
     def priority(pair):
         records=pair[1]
         score,last,stamp,_=max(rank(item) for _,item in records)
-        return (-score,-len({owner for owner,_ in records}),-last,-stamp,pair[0])
+        boost=boosts[pair[0][0]]
+        tag=pair[0][1]
+        return (boost.index(tag) if tag in boost else 2,-score,-len({owner for owner,_ in records}),-last,-stamp,pair[0])
 
     rows=[]
     for (k,t),records in sorted(groups.items(),key=priority):
         best=max((item for _,item in records),key=rank)
         rows.append((k,t,len({owner for owner,_ in records}),len(records),best["id"]))
     if ge_locale.language(ROOT)=="en":
-        return [dict(id=i,skill=k,tag=t,threads=n,revision=v,
+        return [dict(id=i,skill=k,tag=t,threads=n,revision=v,priority=t in boosts[k],
                      advice=ge_locale.FOCUS[k]+" "+ge_locale.CHECK[t]+
                      (" Confirmed independently more than once. Prioritize this case for regression testing." if n>=2 else ""))
                 for k,t,n,v,i in rows]
-    return [dict(id=i,skill=k,tag=t,threads=n,revision=v,
+    return [dict(id=i,skill=k,tag=t,threads=n,revision=v,priority=t in boosts[k],
                  advice=FOCUS[k]+"。"+CHECK[t]+"。"+("多次独立确认，优先将该反例纳入回归测试。" if n>=2 else ""))
             for k,t,n,v,i in rows]
 
@@ -168,6 +199,8 @@ def measure(db,key,thread,args,now):
                              WHERE signal=? AND viewer=? AND adopted IS NOT NULL AND result IS NULL""",
                           (args[2],now,before,after,*pair))
     need(change.rowcount==1)
+    if action=="negative" or (action=="outcome" and args[2]=="failure"):
+        reset_policy(db,key,i)
     return dict(id=i,recorded=action)
 
 
@@ -181,6 +214,8 @@ def act(db,args,who,now):
                       (state IN ('failed','pending','void') AND stamp<=?))""",
                    (key,now-VALID,now-TTL))
     automatic=action=="auto"
+    if (action in ("forget","pause") or args==["auto","off"]) and experiments_exist(db):
+        db.execute("DELETE FROM experiments WHERE project=?",(key,))
     if action=="forget" or args==["auto","off"]:
         db.execute("DELETE FROM auto_feedback WHERE project=?",(key,))
         db.execute("""UPDATE signals SET state='void' WHERE project=? AND state IN ('failed','pending')
@@ -232,6 +267,8 @@ def act(db,args,who,now):
         changed=db.execute("""UPDATE signals SET state=? WHERE project=? AND id=?
                               AND state IN (?,?,?)""",(state,key,int(args[1]),*targets))
         need(changed.rowcount==1)
+        if action=="retire":
+            reset_policy(db,key,int(args[1]))
         return dict(id=int(args[1]),state=state)
     if action in ("track","use","outcome","negative"):
         need(db.execute("SELECT 1 FROM auto_feedback WHERE project=?",(key,)).fetchone())
