@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -14,11 +15,14 @@ if sys.version_info < (3, 11):
 import tomllib
 
 SOURCE = Path(__file__).absolute().parent
+sys.path.insert(0, str(SOURCE))
+from ge_paths import source_path
+
 SKILLS = ("bug", "web", "review", "test", "db", "win")
 ROLES = ("architect", "researcher", "implementer", "reviewer", "tester")
 FILES = (
     "aftertask.py daily.py doctor.py engineering.py evolution.py flow.py handoff.py "
-    "ge_locale.py hook_text.py "
+    "ge_locale.py hook_text.py ge_session.py ge_paths.py playwright_runtime.cjs "
     "holdout.cjs holdout.py judge.py lifecycle.py matchskills.py relay.py route.py "
     "setup_ge.py training.cjs training.py trends.py vault.py "
     "engine/analyze.py engine/evaluate.py engine/evolve.py engine/pilot.py "
@@ -52,8 +56,8 @@ def read(path, directory=False, *, source=False):
     return True if directory else path.read_bytes()
 
 
-def check_roles(codex):
-    if read(codex / "AGENTS.override.md") is not None:
+def check_roles(codex, rules_dir):
+    if read(rules_dir / "AGENTS.override.md") is not None:
         raise ValueError("AGENTS.override.md may shadow AGENTS.md. Review the override first.")
     config = read(codex / "config.toml")
     if config:
@@ -95,20 +99,66 @@ def templates(root, language):
     return root / "integrations" / ("en" if language == "en" else "")
 
 
-def plan(codex, uninstall, language=None):
+PROFILES = ("basic", "standard", "advanced")
+
+
+def rules_path(codex, scope):
+    return (codex.parent if scope == "project" else codex) / "AGENTS.md"
+
+
+def render(data, name, scope, profile, language):
+    """Localize installed instructions without modifying the reusable templates."""
+    if scope == "project":
+        data = data.replace(b"$HOME/.codex/genesis-v2", b"$PWD/.codex/genesis-v2")
+    text = data.decode("utf-8")
+    zh = language == "zh"
+    if profile == "basic":
+        if name == "rules.md":
+            marker = "自动学习仅由主会话" if zh else "Only the lead may run"
+            if marker not in text:
+                raise ValueError("Unexpected rules template")
+            text = text.split(marker, 1)[0].rstrip() + "\n"
+            text += ("仅使用只读指南，不记录或核验学习候选。" if zh else
+                     "Use read-only guides only. Do not record or verify learning candidates.")
+        if name == "tester.toml":
+            start, end = (("收到待审编号时", "只执行本次委派") if zh else
+                          ("For a pending candidate", "Work only on your assignment"))
+            if start not in text or end not in text:
+                raise ValueError("Unexpected rules template")
+            text = text[:text.index(start)] + text[text.index(end):]
+    elif profile == "advanced" and name == "rules.md":
+        text = text.rstrip() + "\n\n" + (
+            "高级模式包含实验模块。仅在用户明确授权时使用，不自动启用钩子、共享或晋升。" if zh else
+            "Advanced mode includes experimental modules. Use only with explicit permission. "
+            "Never activate hooks, sharing or promotion automatically.")
+    return text.encode("utf-8")
+
+
+def plan(codex, uninstall, language=None, *, scope="global", profile=None):
+    if scope not in ("global", "project"):
+        raise ValueError("Invalid scope")
+    agents = rules_path(codex, scope)
     dest = codex / "genesis-v2"
     manifest = dest / ".ge-install.json"
     raw = read(manifest)
     state = json.loads(raw) if raw is not None else {}
     if raw is not None and (not isinstance(state, dict) or state.get("schema") != 1):
         raise ValueError("Unrecognized install manifest")
+    if state and state.get("scope", "global") != scope:
+        raise ValueError("Installation scope mismatch")
+    if scope == "project" and state and state.get("profile") not in PROFILES:
+        raise ValueError("Invalid profile")
+    if profile is None:
+        profile = state.get("profile", "advanced") if state else "standard"
+    if profile not in PROFILES:
+        raise ValueError("Invalid profile")
     if not state and uninstall:
         return []
     if language is None:
         language = state.get("language", "zh")
     selected = templates(SOURCE, language)
     if not uninstall:
-        check_roles(codex)
+        check_roles(codex, agents.parent)
         tree = ast.parse(read(SOURCE / "engineering.py", source=True))
         constants = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign)
                      for t in n.targets if isinstance(t, ast.Name)}
@@ -118,13 +168,21 @@ def plan(codex, uninstall, language=None):
                 guide = SOURCE / "library" / prefix / (name + ".md")
                 if digest(read(guide, source=True) or b"") != pins[name]:
                     raise ValueError(f"Guide checksum mismatch: {prefix}{name}")
-    targets = {dest / rel: SOURCE / rel for rel in FILES}
+    targets = {dest / rel: source_path(SOURCE, rel) for rel in FILES}
     for role in ROLES:
         targets[codex / "agents" / (role + ".toml")] = selected / "agents" / (role + ".toml")
     previous = state["managed"] if state else {}
     if not isinstance(previous, dict) or set(previous) - {p.relative_to(codex).as_posix() for p in targets}:
         raise ValueError("Invalid managed files in install manifest")
     changes, managed = [], {}
+    if scope == "project":
+        # Keep the guard after uninstall: learning databases are intentionally retained.
+        guard = dest / ".gitignore"
+        current = read(guard)
+        if current is not None and current.strip() != b"*":
+            raise ValueError("Unsafe project ignore file")
+        if current is None:
+            changes.append((guard, None, b"*\n"))
     block = None
     for path, source in targets.items():
         key = path.relative_to(codex).as_posix()
@@ -138,6 +196,8 @@ def plan(codex, uninstall, language=None):
         data = read(source, source=True)
         if not data:
             raise ValueError(f"Missing or empty release file: {source}")
+        if path.parent == codex / "agents":
+            data = render(data, source.name, scope, profile, language)
         if source.suffix == ".py":
             compile(data, str(source), "exec")
         if source.suffix == ".toml":
@@ -149,7 +209,8 @@ def plan(codex, uninstall, language=None):
             if BEGIN in data or END in data:
                 raise ValueError("Unexpected markers in rules.md")
             if source == selected / "rules.md":
-                block = BEGIN + b"\n" + data.strip() + b"\n" + END
+                rules = render(data, source.name, scope, profile, language)
+                block = BEGIN + b"\n" + rules.strip() + b"\n" + END
         if old is not None and key not in previous:
             if old != data:
                 raise ValueError(f"Existing user file: {path}")
@@ -157,7 +218,6 @@ def plan(codex, uninstall, language=None):
         managed[key] = digest(data)
         if old != data:
             changes.append((path, old, data))
-    agents = codex / "AGENTS.md"
     existing = read(agents)
     merged = merge_rules(existing, state, block)
     if not uninstall and len(merged) > 32768:
@@ -166,7 +226,8 @@ def plan(codex, uninstall, language=None):
         changes.append((agents, existing, merged))
     updated = None
     if not uninstall:
-        updated = json.dumps(dict(schema=1, language=language, managed=managed, block=digest(block),
+        updated = json.dumps(dict(schema=1, language=language, scope=scope, profile=profile,
+                                  managed=managed, block=digest(block),
                                   had_rules=state.get("had_rules", existing is not None)),
                              sort_keys=True, indent=2).encode()
     if updated != raw:
@@ -212,6 +273,12 @@ def apply(changes, language="en"):
 
 
 ERRORS = {
+    "Installation scope mismatch": "安装范围与原清单不一致，请检查项目目录和全局设置。",
+    "Unsafe project ignore file": "运行目录已有其他 .gitignore 规则，无法保证数据隔离。",
+    "Invalid scope": "安装范围无效。",
+    "Invalid profile": "功能模式无效。",
+    "Unexpected rules template": "角色规则模板不完整，请检查发布包。",
+    "Invalid project directory": "请选择现有项目根目录，不能使用用户主目录或磁盘根目录。",
     "Unsafe link": "路径含不安全的链接",
     "Directory required": "此处必须是目录",
     "Unsafe file": "目标文件类型或链接数不安全",
@@ -257,6 +324,12 @@ def explain(exc, language):
     return "安装清单或源文件无效，请核对发布包和本地配置。"
 
 
+def project_arg(value):
+    if not value.strip():
+        raise argparse.ArgumentTypeError("Project root required")
+    return Path(value)
+
+
 class Parser(argparse.ArgumentParser):
     def __init__(self, language, description):
         self.zh = language == "zh"
@@ -267,6 +340,8 @@ class Parser(argparse.ArgumentParser):
                           help="显示此帮助并退出" if self.zh else "Show this help and exit")
         self.add_argument("--home", type=Path, metavar="DIR",
                           help="指定隔离测试的用户目录" if self.zh else "Use a separate home for testing")
+        self.add_argument("--project", type=project_arg, metavar="DIR",
+                          help="指定项目根目录，仅在此项目生效" if self.zh else "Use a specific project root only")
         self.add_argument("--lang", choices=("zh", "en"),
                           help="界面语言，zh 中文，en 英文" if self.zh else "Language: zh for Chinese, en for English")
 
@@ -280,6 +355,30 @@ class Parser(argparse.ArgumentParser):
         super().error(message)
 
 
+def resolve_target(args):
+    """A command invoked from an installed project must never default to global writes."""
+    home = (args.home or Path.home()).absolute()
+    project = args.project
+    if SOURCE.name == "genesis-v2" and SOURCE.parent.name == ".codex" and SOURCE.parent != home / ".codex":
+        # An installer in a project copy is pinned to that project. Missing or malformed
+        # state must never redirect an uninstall or language switch to the user home.
+        raw = read(SOURCE / ".ge-install.json")
+        state = json.loads(raw) if raw else None
+        if (not isinstance(state, dict) or state.get("schema") != 1 or state.get("scope") != "project"
+                or state.get("profile") not in PROFILES):
+            raise ValueError("Unrecognized install manifest")
+        if project is not None and Path(os.path.abspath(project)) != SOURCE.parent.parent:
+            raise ValueError("Installation scope mismatch")
+        project = SOURCE.parent.parent
+    if project is not None:
+        project = Path(os.path.abspath(project))
+        if (project == project.parent or project in (home, Path.home(), home / ".codex", Path.home() / ".codex")
+                or not read(project, directory=True)):
+            raise ValueError("Invalid project directory")
+        return project / ".codex", "project"
+    return home / ".codex", "global"
+
+
 def cli_language():
     """Select a display language without changing an existing installation."""
     for stream in (sys.stdout, sys.stderr):
@@ -288,17 +387,49 @@ def cli_language():
     preliminary = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
     preliminary.add_argument("--home", type=Path)
     preliminary.add_argument("--lang")
+    preliminary.add_argument("--project", type=project_arg)
     try:
         args, _ = preliminary.parse_known_args()
         if args.lang in ("zh", "en"):
             return args.lang
-        root = (args.home or Path.home()).absolute() / ".codex/genesis-v2"
+        root = resolve_target(args)[0] / "genesis-v2"
         raw = read(root / ".ge-install.json")
         if raw and isinstance(state := json.loads(raw), dict) and state.get("language") == "en":
             return "en"
     except (OSError, ValueError, argparse.ArgumentError):
         pass
     return "zh"
+
+
+def interactive(args):
+    """Read paths as data. Never interpolate an entered path into a shell command."""
+    def choose(prompt, choices):
+        while True:
+            answer = input(prompt + " ").strip()
+            if answer in choices:
+                return choices[answer]
+            if answer in ("", "0", "3"):
+                raise KeyboardInterrupt
+
+    if not sys.stdin.isatty() and hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8")
+    print("Genesis Evolution 2.3")
+    args.lang = choose("1 简体中文   2 English   3 取消 / Cancel", {"1": "zh", "2": "en"})
+    zh = args.lang == "zh"
+    scope = choose("1 项目级（推荐）   2 当前用户全局   3 取消" if zh else
+                   "1 Project (recommended)   2 Global for this user   3 Cancel",
+                   {"1": "project", "2": "global"})
+    if scope == "project":
+        path = input("项目根目录（回车取消） " if zh else "Project root (Enter to cancel) ").strip()
+        if path.startswith('"') and path.endswith('"'):
+            path = path[1:-1]
+        if not path.strip():
+            raise KeyboardInterrupt
+        args.project = Path(path)
+    args.profile = choose("1 基础版（只读指南）   2 标准版（可选回归提示）   3 高级版（实验功能）   0 取消" if zh else
+                          "1 Basic (read-only guides)   2 Standard (optional regression hints)   "
+                          "3 Advanced (experimental)   0 Cancel",
+                          {"1": "basic", "2": "standard", "3": "advanced"})
 
 
 def main():
@@ -308,13 +439,26 @@ def main():
                     else "Install Genesis Evolution or switch languages while preserving user settings.")
     parser.add_argument("--uninstall", action="store_true",
                         help="只移除未修改的托管文件和规则" if zh else "Remove only intact managed files and rules")
+    parser.add_argument("--profile", choices=PROFILES, help="选择功能模式，首次默认 standard" if zh else
+                        "Select a feature profile. New installations default to standard.")
+    parser.add_argument("--interactive", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    codex = (args.home or Path.home()).absolute() / ".codex"
+    if args.interactive:
+        if args.project or args.lang or args.profile or args.uninstall:
+            parser.error("Do not mix interactive mode with explicit selections")
+        try:
+            interactive(args)
+        except (KeyboardInterrupt, EOFError):
+            print("已取消 / Canceled")
+            return 0
+        language = args.lang
+        zh = language == "zh"
     try:
+        codex, scope = resolve_target(args)
         custom = os.environ.get("CODEX_HOME")
-        if args.home is None and custom and Path(custom).absolute() != codex:
+        if scope == "global" and args.home is None and custom and Path(custom).absolute() != codex:
             raise ValueError("Custom CODEX_HOME is unsupported. No changes made.")
-        changes = plan(codex, args.uninstall, args.lang)
+        changes = plan(codex, args.uninstall, args.lang, scope=scope, profile=args.profile)
         if changes:
             dest = codex / "genesis-v2"
             dest.mkdir(parents=True, exist_ok=True)
@@ -325,14 +469,25 @@ def main():
                 apply(changes, language)
             finally:
                 lock.unlink()
+        print(("安装范围 " if zh else "Scope ") + scope + " | " + str(codex))
         if zh:
             action = "已卸载" if args.uninstall else "已安装"
-            print(f"{action} Genesis Evolution 2.2（变更 {len(changes)} 个文件）。")
+            print(f"{action} Genesis Evolution 2.3（变更 {len(changes)} 个文件）。")
         else:
             action = "Uninstalled" if args.uninstall else "Installed"
-            print(f"{action} Genesis Evolution 2.2 ({len(changes)} files changed).")
+            print(f"{action} Genesis Evolution 2.3 ({len(changes)} files changed).")
         if not args.uninstall:
+            if scope == "project":
+                print("请在已信任的项目中使用专业角色。安装程序不更改项目的信任设置。" if zh else
+                      "Specialist roles require a trusted project. Setup leaves trust settings unchanged.")
             print("请新建 Codex 会话以加载角色和规则。" if zh else "Start a new Codex session to load the roles and rules.")
+        if args.interactive:
+            command = [sys.executable, "-I", "-B", str(SOURCE / "doctor.py")]
+            if args.home:
+                command.extend(["--home", str(args.home)])
+            if scope == "project":
+                command.extend(["--project", str(codex.parent)])
+            return subprocess.run(command).returncode
         return 0
     except (OSError, ValueError, TypeError, KeyError, SyntaxError) as exc:
         print(("操作已停止：" if zh else "Setup stopped: ") + explain(exc, language), file=sys.stderr)

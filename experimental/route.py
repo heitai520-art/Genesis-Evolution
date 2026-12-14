@@ -9,8 +9,11 @@ import sqlite3
 import sys
 import time
 
-ROOT = Path(__file__).resolve().parent
+HERE=Path(__file__).resolve().parent
+ROOT=HERE if (HERE/"ge_paths.py").is_file() else HERE.parent
 sys.path.insert(0,str(ROOT))
+import ge_paths, ge_session
+ge_paths.activate()
 import ge_locale
 ENGINE = ROOT / "engine"
 sys.path.insert(0, str(ENGINE))
@@ -29,13 +32,8 @@ def guard(ok, code):
 
 
 def enforce_role(args):
-    home=Path.home()/".codex"
-    uri=(home/"state_5.sqlite").as_uri()+"?mode=ro"
-    with closing(sqlite3.connect(uri,uri=True)) as db:
-        row=db.execute("SELECT agent_path,agent_role FROM threads WHERE id=?",
-                       (os.environ.get("CODEX_THREAD_ID"),)).fetchone()
-    guard(row is not None,"unknown_thread")
-    role="lead" if row[0] in (None,"/root") and not row[1] else row[1]
+    guard(ge_paths.profile()=="advanced","advanced_profile_required")
+    role=ge_session.identity()[0]
     guard(role in ROLES and role==(args.role if args.action=="lookup" else "lead"),
           "role_mismatch")
 

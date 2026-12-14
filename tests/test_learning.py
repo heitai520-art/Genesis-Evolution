@@ -15,6 +15,10 @@ from contextlib import closing
 ROOT = Path(__file__).resolve().parents[1]
 
 
+sys.path.insert(0,str(ROOT))
+from ge_paths import source_path
+
+
 class LearningTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -22,8 +26,8 @@ class LearningTests(unittest.TestCase):
         self.home = Path(temp.name).resolve()
         self.tools = self.home / ".codex" / "genesis-v2"
         self.tools.mkdir(parents=True)
-        for filename in ("daily.py", "engineering.py", "vault.py", "ge_locale.py"):
-            shutil.copyfile(ROOT / filename, self.tools / filename)
+        for filename in ("daily.py", "engineering.py", "vault.py", "ge_locale.py", "ge_session.py", "ge_paths.py"):
+            shutil.copyfile(source_path(ROOT, filename), self.tools / filename)
         shutil.copytree(ROOT / "library", self.tools / "library")
         self.projects = {"a": self.home / "工程 A", "b": self.home / "工程 B"}
         with closing(sqlite3.connect(self.tools.parent / "state_5.sqlite")) as db:

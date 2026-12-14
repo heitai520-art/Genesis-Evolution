@@ -82,7 +82,7 @@ class Setup(unittest.TestCase):
 
     def test_modified_rules_stop_uninstall(self):
         self.run_cli("setup_ge.py")
-        edited = self.rules.read_bytes().replace(b"V2.2", b"modified")
+        edited = self.rules.read_bytes().replace(b"Genesis Evolution", b"modified")
         self.rules.write_bytes(edited)
         self.run_cli("setup_ge.py", "--uninstall", code=1)
         self.assertEqual(self.rules.read_bytes(), edited)
@@ -125,7 +125,7 @@ class Setup(unittest.TestCase):
         for name in ge.FILES:
             file = self.dest / name
             file.parent.mkdir(exist_ok=True, parents=True)
-            shutil.copyfile(ROOT / name, file)
+            shutil.copyfile(ge.source_path(ROOT, name), file)
         with patch.object(ge, "SOURCE", self.dest):
             ge.apply(ge.plan(self.codex, False))
             ge.apply(ge.plan(self.codex, True))

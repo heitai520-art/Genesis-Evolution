@@ -2,18 +2,23 @@
 from pathlib import Path
 from contextlib import closing
 import sys,sqlite3,json,time
-sys.path.insert(0,str(Path(__file__).resolve().parent))
+HERE=Path(__file__).resolve().parent
+ROOT=HERE if (HERE/"ge_paths.py").is_file() else HERE.parent
+sys.path.insert(0,str(ROOT))
+import ge_paths, ge_session
+ge_paths.activate()
 import daily,vault,aftertask,lifecycle
 from daily import need
 
 def receive(x):
+    need(ge_paths.profile()=="advanced")
     need(x["hook_event_name"]=="SubagentStop" and x["agent_type"]=="tester"
          and x["stop_hook_active"] is False)
     if not isinstance(x.get("last_assistant_message"),str) or '"nonce"' not in x["last_assistant_message"]:return
     child=x["agent_id"]
     parent=x["session_id"]
     need(isinstance(child,str) and child!=parent)
-    uri=(Path.home()/".codex/state_5.sqlite").as_uri()+"?mode=ro"
+    uri=ge_session.state_uri()
     with closing(sqlite3.connect(uri,uri=True,timeout=1.5)) as db:
         row=db.execute("SELECT agent_path,agent_role,source,cwd,created_at FROM threads WHERE id=?",(child,)).fetchone()
     need(row and row[0] not in (None,"/root") and row[1]=="tester")

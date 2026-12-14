@@ -1,4 +1,4 @@
-const { chromium } = require(require('path').join(require('os').homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));
+const { launch } = require('./playwright_runtime.cjs');
 const cases = [
   ['hold_fluid', false, 'main{max-width:900px}', '<button>Save</button>'],
   ['hold_scroller', false, 'main{overflow-x:auto} section{width:760px}', '<section>Timeline</section>'],
@@ -6,7 +6,7 @@ const cases = [
   ['hold_grid', true, 'main{display:grid;grid-template-columns:240px 240px;gap:16px}', '<button>Edit</button><button>Save</button>']
 ];
 async function run() {
-  const browser = await chromium.launch({channel:'chrome', headless:true});
+  const browser = await launch();
   try {
     async function measure(width,height,isMobile) {
       const page = await browser.newPage({offline:true, viewport:{width,height}, isMobile});

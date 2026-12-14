@@ -12,7 +12,8 @@ from contextlib import closing
 
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
-import ge_locale
+import ge_locale, ge_paths
+ge_paths.activate()
 
 ROLES={"lead","architect","researcher","implementer","reviewer","tester"}
 FOCUS={
@@ -40,38 +41,7 @@ def need(value):
         raise ValueError("denied")
 
 
-def canonical(path):
-    path=os.path.normcase(str(path))
-    if os.name=="nt":
-        path=path.removeprefix("\\\\?\\")
-    return os.path.normcase(str(Path(path).resolve(strict=True)))
-
-
-def identity():
-    uri=(Path.home()/".codex/state_5.sqlite").as_uri()+"?mode=ro"
-    token=os.environ.get("CODEX_THREAD_ID")
-    with closing(sqlite3.connect(uri,uri=True,timeout=2)) as db:
-        def read(t):
-            row=db.execute("SELECT agent_path,agent_role,source,cwd FROM threads WHERE id=?",(t,)).fetchone()
-            need(row and row[3])
-            return row
-        path,role,source,base=read(token)
-        if path in (None,"/root") and not role:
-            owner=token
-            role="lead"
-        else:
-            need(role in ROLES-{"lead"})
-            owner=json.loads(source)["subagent"]["thread_spawn"]["parent_thread_id"]
-            parent=read(owner)
-            need(parent[0] in (None,"/root") and not parent[1] and owner!=token)
-            need(os.path.normcase(str(parent[3]))==os.path.normcase(str(base)))
-    cwd=Path.cwd()
-    # Never follow a task-supplied path to choose another project.
-    need(cwd.parent!=cwd and canonical(cwd)==canonical(base))
-    st=cwd.stat()
-    need(st.st_ino)
-    project=[canonical(cwd),st.st_dev,st.st_ino,getattr(st,"st_birthtime_ns",0)]
-    return role,project,owner
+from ge_session import canonical, identity
 
 
 def location():
@@ -236,8 +206,10 @@ def validate(args):
 
 def guide(role,skill):
     import engineering
-    out=engineering.select(skill,role,engineering.current_role())
+    out=engineering.load_guide(skill,role)
     out["local_checks"]=[]
+    if out.get("mode")=="read_only" or ge_paths.profile()=="basic":
+        return out
     try:
         path=location()
         if path.exists():
@@ -263,6 +235,7 @@ def main():
         if args[0]=="guide":
             result=guide(*args[1:])
         else:
+            need(ge_paths.profile()!="basic")
             who=identity()
             need(who[0]==("tester" if args[0]=="verify" else "lead"))
             path=location()

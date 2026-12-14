@@ -12,8 +12,11 @@ import time
 from contextlib import closing
 import sqlite3
 
-ROOT=Path(__file__).resolve().parent
+HERE=Path(__file__).resolve().parent
+ROOT=HERE if (HERE/"ge_paths.py").is_file() else HERE.parent
 sys.path.insert(0,str(ROOT))
+import ge_paths
+ge_paths.activate()
 import daily
 from daily import need
 
@@ -213,6 +216,7 @@ def main():
         need((len(args)==1 and args[0] in ("learn","propose","list","pending")) or
              (len(args)==2 and args[0] in ("read","inspect","verify","attest","promote","rollback")
               and re.fullmatch("[a-f0-9]{24}",args[1])))
+        need(ge_paths.profile()=="advanced")
         role,project,parent=daily.identity()
         payload=stdin() if args[0] in ("learn","verify","propose","attest") else None
         if args[0] in ("learn","propose"):

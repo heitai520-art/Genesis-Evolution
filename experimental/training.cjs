@@ -1,7 +1,6 @@
-const path=require('node:path')
-const {chromium}=require(path.join(require('node:os').homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'))
+const { launch } = require('./playwright_runtime.cjs');
 ;(async()=>{
- const browser=await chromium.launch({channel:'chrome',headless:true})
+  const browser = await launch();
  try {
   const page=await browser.newPage({offline:true})
   const rows=[]

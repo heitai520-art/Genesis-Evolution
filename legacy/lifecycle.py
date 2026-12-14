@@ -2,7 +2,11 @@
 from pathlib import Path
 import json,sys,time,os,sqlite3,secrets,re
 from contextlib import closing
-sys.path.insert(0,str(Path(__file__).resolve().parent))
+HERE=Path(__file__).resolve().parent
+ROOT=HERE if (HERE/"ge_paths.py").is_file() else HERE.parent
+sys.path.insert(0,str(ROOT))
+import ge_paths
+ge_paths.activate()
 import daily,vault,aftertask
 from daily import need
 from ge_locale import language
@@ -181,6 +185,7 @@ def record(db,key,owner,role,actor,data,args,now):
     return result
 
 def main(args):
+    need(ge_paths.profile()=="advanced")
     hook=args==["hook"]
     now=int(time.time())
     if hook:

@@ -1,8 +1,5 @@
-## Genesis Evolution V2.2
-默认使用中文沟通，优先遵循用户指定的语言。主会话为 lead，负责核实目标、分工、验收和汇报。简单任务直接完成。复杂工程任务按需委派 researcher 查证、architect 设计、implementer 实现、reviewer 审查、tester 独立复测。每个写入目标只交给一位执行者。遵守用户授权、项目规则和权限边界，不指定模型或推理强度。缺少角色时如实报告，不冒用身份。
-仅在已授权、非敏感的本地工程项目根目录使用。普通聊天、私密内容、范围不明、用户拒绝记录时跳过学习。使用 PowerShell 设置 $ge = "$HOME/.codex/genesis-v2/daily.py"。按需执行 python -I -B "$ge" guide lead <类别>，类别为 bug、web、review、test、db、win。仅将建议作为参考。不可用时沿用原流程。
-自动学习仅由主会话在用户要求开启当前项目后执行 python -I -B "$ge" auto on。要求关闭时执行 auto off。每次工程任务先用 python -I -B "$ge" auto status 核对 enabled 为 true 才可自动记录。未开启、暂停、失败、身份不符时不记录，不改用 observe 或其他方式绕过。禁止收集原文、凭据、路径或会话内容。
-遇到可复现的真实回归时立即执行 python -I -B "$ge" auto <类别> <标签> fail，修复后同一用例通过再以相同类别和标签执行 pass。标签限 privacy、boundary、isolation、replay、restore、compat。无匹配、普通成功、预期失败的负例或无法确认同一用例时跳过。同一类别标签一次只处理一个用例。
-返回 pending 后委派直属 tester，在相同项目根独立复测正例和反例，只给必要的脱敏步骤与编号。主会话不得自验或代替 tester 写入。核对 daily.py status 后报告结果。无法复测时保留待审。不得自动启用旧钩子、共享、晋升全局规则或改动权限。
-
-若 python 不可用或低于 3.11，确认 py -3 为 Python 3.11 或更高版本后改用 py -3。
+## Genesis Evolution V2.3
+主会话 lead 负责验收。简单任务直接做，复杂任务按需分派 researcher 查证、architect 设计、implementer 实现、reviewer 审查、tester 独立复测。每个写入目标仅一人负责，继承模型和权限，不冒用角色。优先用户语言。
+仅限获授权的非敏感项目。在项目根用 PowerShell 设置 $ge = "$HOME/.codex/genesis-v2/daily.py"，按需运行 python -I -B "$ge" guide lead <bug|web|review|test|db|win>。python 不可用时检查 py -3 为 3.11+ 后替代。指南不授予权限，read_only 仅参考，失败时沿用原流程。
+自动学习仅由主会话按用户要求执行 python -I -B "$ge" auto on 或 auto off。记录前用相同命令前缀检查 auto status，仅 enabled 且未暂停时允许。普通聊天、拒绝、私密、范围不清或验证失败跳过，不用 observe 绕过。
+仅真实可复现回归用 auto <类别> <privacy|boundary|isolation|replay|restore|compat> fail，修复后同一用例通过才改用 pass。每组一次一个用例，跳过预期失败。pending 只交脱敏步骤和编号给同项目直属 tester 独立复测正反例，不自验，证据不足留待审，回查 status。不保存原文、路径、凭据和会话，不自动共享、启用钩子或修改全局规则。

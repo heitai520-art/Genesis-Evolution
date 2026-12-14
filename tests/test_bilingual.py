@@ -145,6 +145,8 @@ class BilingualInstallation(unittest.TestCase):
         import sys
         from unittest.mock import patch
         with patch.object(sys, "path", [str(ROOT), *sys.path]):
+            import ge_paths
+            ge_paths.activate()
             import evolution
         self.install("--lang", "zh")
         with closing(evolution.open_db(self.dest)) as db, db:

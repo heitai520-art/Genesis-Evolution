@@ -2,8 +2,11 @@
 from pathlib import Path
 from contextlib import closing
 import os,sys,sqlite3,time,hashlib,hmac,json,re,subprocess
-ROOT=Path(__file__).resolve().parent
+HERE=Path(__file__).resolve().parent
+ROOT=HERE if (HERE/"ge_paths.py").is_file() else HERE.parent
 sys.path.insert(0,str(ROOT))
+import ge_paths, ge_session
+ge_paths.activate()
 import vault,daily
 from daily import need
 from ge_locale import language
@@ -86,7 +89,7 @@ def review(events):
                    before=["仅复测末项"],after=["定位各项失败","修改后按序复测",*order,"逐项重复确认"],
                    check="每项原检查均连续两次通过",exclude="漏测或更换检查目标")
     vault.derive(skill)
-    verifier=ROOT/"judge.py"
+    verifier=ge_paths.source_path(ROOT,"judge.py")
     need(hashlib.sha256(verifier.read_bytes()).hexdigest()==JUDGE)
     r=subprocess.run([sys.executable,"-I","-B",str(verifier)],
         input=json.dumps(dict(events=events,skill=skill)).encode(),capture_output=True,timeout=2,cwd=ROOT,
@@ -185,7 +188,7 @@ def handle(db,x,key,owner,now):
     else:
         outcome,skill=review([i[1] for i in events])
         handled=False
-        if wide and advice and (ROOT/"flow.py").is_file():
+        if wide and advice and ge_paths.source_path(ROOT,"flow.py").is_file():
             import flow
             handled,request=flow.schedule(db,key,owner,turn,now,[e for _,e in events],outcome,skill,x["last_assistant_message"])
             if handled and not events:outcome="review_requested" if request else "skipped"
@@ -200,13 +203,14 @@ def handle(db,x,key,owner,now):
     return request
 
 def context(x):
+    need(ge_paths.profile()=="advanced")
     if x is None:
         role,project,session=daily.identity()
         need(role=="lead")
         return project,session
     need(not x.get("agent_id") and not x.get("stop_hook_active"))
     session=x["session_id"]
-    uri=(Path.home()/".codex/state_5.sqlite").as_uri()+"?mode=ro"
+    uri=ge_session.state_uri()
     with closing(sqlite3.connect(uri,uri=True,timeout=1)) as c:
         row=c.execute("SELECT agent_path,agent_role,cwd FROM threads WHERE id=?",(session,)).fetchone()
     need(row and row[0] in (None,"/root") and not row[1])
@@ -241,7 +245,10 @@ def main():
                 return
             request=handle(db,x,key,owner,int(time.time()))
             db.commit()
-            if request:print(json.dumps(request))
+            if request:
+                if isinstance(request.get("reason"),str):
+                    request["reason"]=ge_paths.scoped_prompt(request["reason"])
+                print(json.dumps(request))
             return
         db.execute("CREATE TABLE IF NOT EXISTS open_reviews(project TEXT PRIMARY KEY)")
         if mode==["open"]:

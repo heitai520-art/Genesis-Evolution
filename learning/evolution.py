@@ -9,8 +9,11 @@ import sqlite3
 import subprocess
 import sys
 
-ROOT=Path(__file__).resolve().parent
+HERE=Path(__file__).resolve().parent
+ROOT=HERE if (HERE/"ge_paths.py").is_file() else HERE.parent
 sys.path.insert(0,str(ROOT))
+import ge_paths
+ge_paths.activate()
 import engineering
 
 CARDS={
@@ -57,8 +60,8 @@ def pin(root,skill):
 
 
 def sources(root):
-    return {f:hashlib.sha256((root/f).read_bytes()).hexdigest() for f in
-            ("engineering.py","evolution.py","training.py","training.cjs","holdout.py","holdout.cjs")}
+    return {f:hashlib.sha256(ge_paths.source_path(root,f).read_bytes()).hexdigest() for f in
+            ("engineering.py","evolution.py","training.py","training.cjs","holdout.py","holdout.cjs","playwright_runtime.cjs")}
 
 
 def observe(group):
@@ -67,7 +70,7 @@ def observe(group):
     else:
         import holdout as suite
     data=suite.run()
-    raw=subprocess.check_output(["node",str(ROOT/(group+".cjs"))],cwd=ROOT,timeout=90)
+    raw=subprocess.check_output(["node",str(ge_paths.source_path(ROOT,group+".cjs"))],cwd=ROOT,timeout=90)
     data["web"]=json.loads(raw)
     require(set(data)==set(CARDS),"incomplete suite")
     return data
@@ -240,6 +243,7 @@ def main():
     a=parser.parse_args()
     keys=list(CARDS) if a.skill=="all" else [a.skill]
     try:
+        require(ge_paths.profile()=="advanced","advanced profile required")
         role=engineering.current_role()
         require(role==("tester" if a.action=="verify" else "lead"),"role denied")
         require((a.action in ("verify","promote"))==(a.version is not None),"version argument")

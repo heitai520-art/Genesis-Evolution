@@ -40,20 +40,32 @@ EN_PINS = {
 }
 
 
-def current_role():
-    uri=(Path.home()/".codex/state_5.sqlite").as_uri()+"?mode=ro"
-    with closing(sqlite3.connect(uri,uri=True,timeout=2)) as db:
-        row=db.execute("SELECT agent_path,agent_role FROM threads WHERE id=?",
-                       (os.environ.get("CODEX_THREAD_ID"),)).fetchone()
-    if not row:
-        return None
-    return "lead" if row[0] in (None,"/root") and not row[1] else row[1]
+import ge_paths
+import ge_session
+from ge_session import current_role
+ge_paths.activate()
 
 
-def select(skill, role, actual):
-    if role not in ROLES or role!=actual or skill not in PINS:
+def load_guide(skill, role):
+    try:
+        actual = ge_session.identity()[0]
+    except ge_session.SessionError as exc:
+        if exc.code not in {"no_thread", "no_database", "unsupported_schema", "database_unavailable"}:
+            raise
+        # Never grant a role, query learned data or return unverified instructions.
+        if role not in ROLES:
+            raise ValueError("invalid selection")
+        english = ge_locale.language(ROOT) == "en"
+        warning = ("Codex identity unavailable. Read-only guide. Learning and writes are disabled."
+                   if english else "无法核验 Codex 会话，仅提供只读指南。学习与写入已禁用。")
+        return dict(skill=skill, version=1, role=None, mode="read_only", reason=exc.code,
+                    scope=warning, rule=warning, guide=base_guide(skill, english), local_checks=[])
+    return select(skill,role,actual)
+
+
+def base_guide(skill, english):
+    if skill not in PINS:
         raise ValueError("invalid selection")
-    english=ge_locale.language(ROOT)=="en"
     library=ROOT/"library"
     f=(library/"en" if english else library)/(skill+".md")
     if f.resolve(strict=True)!=f or f.stat().st_size>8192:
@@ -61,9 +73,16 @@ def select(skill, role, actual):
     data=f.read_bytes()
     if hashlib.sha256(data).hexdigest()!=(EN_PINS if english else PINS)[skill]:
         raise ValueError("changed instructions")
-    guide=data.decode("utf8")
+    return data.decode("utf8")
+
+
+def select(skill,role,actual):
+    if role not in ROLES or role!=actual:
+        raise ValueError("invalid selection")
+    english=ge_locale.language(ROOT)=="en"
+    guide=base_guide(skill,english)
     version=1
-    if (ROOT/".evolution").exists():
+    if ge_paths.profile()!="basic" and (ROOT/".evolution").exists():
         import evolution
         version,extra=evolution.active(ROOT,skill,english=english)
         if extra:
@@ -88,7 +107,7 @@ def main():
     p.add_argument("skill",choices=PINS)
     args=p.parse_args()
     try:
-        result=select(args.skill,args.role,current_role())
+        result=load_guide(args.skill,args.role)
     except (ValueError,OSError,sqlite3.Error,RuntimeError,KeyError,IndexError,TypeError,ImportError):
         print('{"available":false}')
         return 1
