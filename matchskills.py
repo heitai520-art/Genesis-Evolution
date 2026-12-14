@@ -16,7 +16,17 @@ _PRIVATE = re.compile(
     r"无痕|阅后即焚|不留底|不记入|忘掉这|别记|不记这|别存|拒学|不参与训练|"
     r"private|confidential|sensitive|secret|password|passwd|apikey|accesskey|bearer|"
     r"token|authorization|cookie|privatekey|credential|incognito|offtherecord|"
-    r"(?:dont|donot|disable|skip|never|no)(?:log|track|record|store|save|remember|learn|train|memory|retain)"
+    r"(?:dont|donot|disable|skip|never|no)(?:log(?!in|o|ic|arithm)|track|record|store|save|remember|learn|train|memory|retain)"
+)
+# Preserve word boundaries so "log" does not consume "login".
+_EN_OPT_OUT = re.compile(
+    r"\b(?:opt[\s-]*(?:(?:me|us)[\s-]*)?out|leave\s+(?:me|us|this)\s+out|off[\s-]+the[\s-]+record)\b|"
+    r"\b(?:no|not|don['’]?t|never|skip|disable|stop|turn\s+off|pause|avoid|exclude|without)"
+    r"\b.{0,48}?\b(?:collect(?:ed|ing|ion)?|track(?:ed|ing)?|log(?:ged|ging|s)?|record(?:ed|ing|s)?|"
+    r"stor(?:e|ed|ing|age)|sav(?:e|ed|ing)|remember(?:ed|ing)?|learn(?:ed|ing)?|train(?:ed|ing)?|"
+    r"memory|retain(?:ed|ing)?|retention|archiv(?:e|ed|ing)|persist(?:ed|ing)?)\b|"
+    r"\b(?:learning|training|logging|recording|collection)\b.{0,20}?\b(?:off|disabled|forbidden|prohibited)\b",
+    re.DOTALL,
 )
 _DATA = re.compile(
     r"@|://|[a-z]:[\\/]|[\\/](?:users|home|root)[\\/]|\d{7}|"
@@ -35,7 +45,7 @@ def skip(prompt):
         return True
     raw = unicodedata.normalize("NFKC", prompt).casefold()
     compact = re.sub(r"[^a-z0-9\u3400-\u9fff]", "", raw)
-    return bool(not compact or _PRIVATE.search(compact) or _DATA.search(raw)
+    return bool(not compact or _PRIVATE.search(compact) or _EN_OPT_OUT.search(raw) or _DATA.search(raw)
                 or re.search(r"\d{9,}", compact))
 
 

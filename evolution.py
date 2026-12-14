@@ -157,7 +157,7 @@ def release(db,k,v,h,root):
     return item
 
 
-def active(root,k):
+def active(root,k,*,english=False):
     path=dbpath(root)
     if not path.exists():
         return 1,None
@@ -168,6 +168,13 @@ def active(root,k):
         if v==1:
             return 1,None
         item=release(db,k,v,h,root)
+        if english:
+            import ge_locale
+            examples=item["examples"]
+            require(all(i in ge_locale.EXAMPLES and i.startswith("train_"+k+"_")
+                        for i in examples),"unreviewed example")
+            return v,ge_locale.CARDS[k]+"\nRegression cases: "+", ".join(
+                ge_locale.EXAMPLES[i] for i in examples)+"."
         return v,item["guide"]
 
 

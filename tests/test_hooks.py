@@ -77,6 +77,26 @@ class HookConsent(unittest.TestCase):
         self.submit("本次不要学习")
         self.assertEqual(self.collect(), (0, False, 0))
 
+    def test_english_opt_out(self):
+        self.command("on")
+        for prompt in ("Please turn off learning for this task", "Do not ever save this",
+                       "Disable automatic learning for this project",
+                       "Do not collect anything from this project"):
+            with self.subTest(prompt=prompt):
+                self.submit(prompt)
+                self.assertEqual(self.collect(), (0, False, 0))
+
+    def test_consent_word_boundaries(self):
+        import matchskills
+        for request in ("No automatic learning", "No data collection", "Please opt me out",
+                        "Please opt-out of automatic learning", "Please leave me out of training",
+                        "This task should not be recorded", "Keep learning turned off",
+                        "Don't use this for training", "Do not log this", "Please do not retain this"):
+            with self.subTest(request=request):
+                self.assertTrue(matchskills.skip(request))
+        self.assertFalse(matchskills.skip("Do not change the login widget"))
+        self.assertFalse(matchskills.skip("No logo changes please"))
+
     def test_authorized_turn_still_works(self):
         self.command("on")
         self.submit()

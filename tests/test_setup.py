@@ -35,8 +35,8 @@ class Setup(unittest.TestCase):
 
     def test_roundtrip(self):
         self.run_cli("setup_ge.py")
-        self.assertIn(b"0 files changed", self.run_cli("setup_ge.py"))
-        self.assertIn(b"Core files verified", self.run_cli("doctor.py"))
+        self.assertIn("变更 0 个文件".encode(), self.run_cli("setup_ge.py"))
+        self.assertIn("核心文件校验通过".encode(), self.run_cli("doctor.py"))
         data = self.dest / ".daily"
         data.mkdir()
         (data / "example").write_bytes(b"keep")
@@ -46,7 +46,7 @@ class Setup(unittest.TestCase):
         self.assertEqual((data / "example").read_bytes(), b"keep")
         self.assertFalse((self.codex / "agents/tester.toml").exists())
         self.assertFalse((self.dest / "daily.py").exists())
-        self.assertIn(b"0 files changed", self.run_cli("setup_ge.py", "--uninstall"))
+        self.assertIn("变更 0 个文件".encode(), self.run_cli("setup_ge.py", "--uninstall"))
 
     @unittest.skipUnless(os.name == "nt", "Windows launcher")
     def test_launcher(self):
@@ -82,7 +82,7 @@ class Setup(unittest.TestCase):
 
     def test_modified_rules_stop_uninstall(self):
         self.run_cli("setup_ge.py")
-        edited = self.rules.read_bytes().replace(b"V2.1", b"modified")
+        edited = self.rules.read_bytes().replace(b"V2.2", b"modified")
         self.rules.write_bytes(edited)
         self.run_cli("setup_ge.py", "--uninstall", code=1)
         self.assertEqual(self.rules.read_bytes(), edited)

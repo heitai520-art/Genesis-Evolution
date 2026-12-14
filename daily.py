@@ -12,6 +12,8 @@ from contextlib import closing
 
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
+import ge_locale
+
 ROLES={"lead","architect","researcher","implementer","reviewer","tester"}
 FOCUS={
     "bug":"修复前固定触发输入，再用原输入和相邻反例复测",
@@ -116,6 +118,11 @@ def hints(db,key,now,skill=None):
     rows=db.execute("""SELECT skill,tag,count(distinct owner),count(*) FROM signals
         WHERE project=? AND state='accepted' AND stamp>? AND (? IS NULL OR skill=?)
         GROUP BY skill,tag ORDER BY 3 DESC,max(stamp) DESC,tag""",(key,now-VALID,skill,skill))
+    if ge_locale.language(ROOT)=="en":
+        return [dict(skill=k,tag=t,threads=n,revision=v,
+                     advice=ge_locale.FOCUS[k]+" "+ge_locale.CHECK[t]+
+                     (" Confirmed independently more than once. Prioritize this case for regression testing." if n>=2 else ""))
+                for k,t,n,v in rows]
     return [dict(skill=k,tag=t,threads=n,revision=v,
                  advice=FOCUS[k]+"。"+CHECK[t]+"。"+("多次独立确认，优先将该反例纳入回归测试。" if n>=2 else ""))
             for k,t,n,v in rows]
@@ -248,6 +255,10 @@ def guide(role,skill):
 def main():
     try:
         args=sys.argv[1:]
+        if args in (["--help"], ["-h"]):
+            sys.stdout.reconfigure(encoding="utf-8")
+            print(ge_locale.help_text("daily"))
+            return 0
         validate(args)
         if args[0]=="guide":
             result=guide(*args[1:])

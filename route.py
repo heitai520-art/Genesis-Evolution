@@ -10,6 +10,8 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+import ge_locale
 ENGINE = ROOT / "engine"
 sys.path.insert(0, str(ENGINE))
 import evolve
@@ -159,7 +161,7 @@ def act(db,args,engine):
                 return dict(hit=False)
             return dict(hit=True,role=args.role,origin="local" if own==pin else "shared",
                         skill="batch-log",version=int(pin.split(":")[0]),
-                        guidance=HINT[args.role],result=public_view(result))
+                        guidance=(ge_locale.ROUTE if ge_locale.language(ROOT)=="en" else HINT)[args.role],result=public_view(result))
     db.execute("INSERT INTO audit(action,src,dst,role,pin) VALUES(?,?,?,?,?)",
                (cmd,key,dst,role,pin))
     return dict(ok=True,action=cmd)

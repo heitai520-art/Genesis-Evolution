@@ -22,7 +22,7 @@ class LearningTests(unittest.TestCase):
         self.home = Path(temp.name).resolve()
         self.tools = self.home / ".codex" / "genesis-v2"
         self.tools.mkdir(parents=True)
-        for filename in ("daily.py", "engineering.py", "vault.py"):
+        for filename in ("daily.py", "engineering.py", "vault.py", "ge_locale.py"):
             shutil.copyfile(ROOT / filename, self.tools / filename)
         shutil.copytree(ROOT / "library", self.tools / "library")
         self.projects = {"a": self.home / "工程 A", "b": self.home / "工程 B"}

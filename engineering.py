@@ -10,6 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
+import ge_locale
+
 ROLES = {
     "lead": "确定范围、责任人与验收条件，核验关键证据后交付。",
     "architect": "明确契约、数据不变量、兼容与回退；未分配实现工作时只读。",
@@ -28,6 +30,16 @@ PINS = {
 }
 
 
+EN_PINS = {
+    "bug": "2e19b8dcfe6a204b861f502a55933f0aa9391175ff571b81ed35f7c69371aae1",
+    "db": "8ad8b4192c38f7191aece608c79e21c253eb26ed71ad46aa4a636e266fa36e72",
+    "review": "844e6b228c15a19b2c5479d044132b1a9f02e0f33626a8ec9502bc42c3b1ceed",
+    "test": "355acc746b66305eca57d6a6095d74b6b9914c8016ce83005e3ff5bd39e675ce",
+    "web": "e86919e752e10f5ab15c729e85fd502cdb10abe90573ac9da3988ae168d980c6",
+    "win": "67e1cfef8d6ebac0977aef79a1635359b8b05b5fe3c2003e6b9c7f7a0d3b9341"
+}
+
+
 def current_role():
     uri=(Path.home()/".codex/state_5.sqlite").as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True,timeout=2)) as db:
@@ -41,25 +53,36 @@ def current_role():
 def select(skill, role, actual):
     if role not in ROLES or role!=actual or skill not in PINS:
         raise ValueError("invalid selection")
-    f=ROOT/"library"/(skill+".md")
+    english=ge_locale.language(ROOT)=="en"
+    library=ROOT/"library"
+    f=(library/"en" if english else library)/(skill+".md")
     if f.resolve(strict=True)!=f or f.stat().st_size>8192:
         raise ValueError("invalid file")
     data=f.read_bytes()
-    if hashlib.sha256(data).hexdigest()!=PINS[skill]:
+    if hashlib.sha256(data).hexdigest()!=(EN_PINS if english else PINS)[skill]:
         raise ValueError("changed instructions")
     guide=data.decode("utf8")
     version=1
     if (ROOT/".evolution").exists():
         import evolution
-        version,extra=evolution.active(ROOT,skill)
+        version,extra=evolution.active(ROOT,skill,english=english)
         if extra:
-            guide+="\n## 已验证的补充检查\n"+extra+"\n"
-    return dict(skill=skill,version=version,role=role,scope=ROLES[role],
-                rule="仅按当前任务和权限使用，技能不授予写入或共享权限。",
+            title="Verified supplementary checks" if english else "已验证的补充检查"
+            guide+="\n## "+title+"\n"+extra+"\n"
+    return dict(skill=skill,version=version,role=role,scope=(ge_locale.ROLE_SCOPE if english else ROLES)[role],
+                rule="Use this guide only within the current task and permissions. It grants no write or sharing rights." if english else "仅按当前任务和权限使用，技能不授予写入或共享权限。",
                 guide=guide)
 
 
 def main():
+    if sys.argv[1:] in (["--help"], ["-h"]):
+        sys.stdout.reconfigure(encoding="utf-8")
+        try:
+            print(ge_locale.help_text("engineering"))
+        except (OSError, ValueError):
+            print('{"available":false}')
+            return 1
+        return 0
     p=argparse.ArgumentParser()
     p.add_argument("role",choices=ROLES)
     p.add_argument("skill",choices=PINS)

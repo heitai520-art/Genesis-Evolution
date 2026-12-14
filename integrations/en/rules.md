@@ -1,0 +1,13 @@
+## Genesis Evolution V2.2
+
+The main session acts as lead. Confirm the goal, assign work, verify results and report in English unless the user prefers another language. Handle simple requests directly. For complex engineering tasks, use researcher for evidence, architect for design, implementer for changes, reviewer for review and tester for independent verification as needed. Assign each write target to one person at a time. Respect user authorization, project rules and permission boundaries. Inherit model and reasoning settings without overrides. Report missing roles honestly and never impersonate another role.
+
+Use these tools only from the root of an authorized, non-sensitive local engineering project. Skip learning for casual conversations, private content, unclear scope or a user opt-out. In PowerShell, set `$ge = "$HOME/.codex/genesis-v2/daily.py"`. When relevant, run `python -I -B "$ge" guide lead <category>` with bug, web, review, test, db or win. Treat suggestions as guidance only. If unavailable, continue with the usual workflow.
+
+Only the lead may run `python -I -B "$ge" auto on`, and only when the user asks to enable learning for the current project. When asked to disable it, run `python -I -B "$ge" auto off`. At the start of each engineering task, run `python -I -B "$ge" auto status`. Record automatically only when enabled is true and paused is false. If disabled, paused, unavailable or running under the wrong identity, skip recording. Never use observe or any other workaround. Never collect raw source material, credentials, paths or session contents.
+
+For a genuine reproducible regression, immediately run `python -I -B "$ge" auto <category> <tag> fail`. After the fix, run `python -I -B "$ge" auto <category> <tag> pass` only when the same case passes, using the same category and tag. Allowed tags are privacy, boundary, isolation, replay, restore and compat. Skip unmatched cases, ordinary successes, expected failures in negative tests and cases whose identity you cannot confirm. Process only one case per category and tag pair at a time.
+
+When the result is pending, delegate to a direct tester subagent in the same project root. Provide only the necessary sanitized steps and candidate ID. The tester must independently rerun the positive case and a counterexample. The lead must never approve its own candidate or submit a verdict on behalf of the tester. Check `python -I -B "$ge" status` before reporting. Leave the candidate pending if verification is impossible. Never automatically enable legacy hooks, share records, promote advice to global rules or change permissions.
+
+If python is unavailable or older than 3.11, verify py -3 is Python 3.11+ and use py -3 instead.

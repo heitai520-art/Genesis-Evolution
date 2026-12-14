@@ -205,6 +205,11 @@ def filter_epoch(db,key,state):
 def main():
     try:
         args=sys.argv[1:]
+        if args in (["--help"], ["-h"]):
+            import ge_locale
+            sys.stdout.reconfigure(encoding="utf-8")
+            print(ge_locale.help_text("vault"))
+            return 0
         need((len(args)==1 and args[0] in ("learn","propose","list","pending")) or
              (len(args)==2 and args[0] in ("read","inspect","verify","attest","promote","rollback")
               and re.fullmatch("[a-f0-9]{24}",args[1])))
