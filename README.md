@@ -1,12 +1,31 @@
-# Genesis Evolution V2.4
+# Genesis Evolution V2.5
 
 Developed with assistance from [OpenAI Codex](https://openai.com/codex/) · 由 [OpenAI Codex](https://openai.com/codex/) 协助开发
 
-[English](#english) · [简体中文](#中文) · [Download V2.4 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.4.0.zip) · [MIT](LICENSE)
+[English](#english) · [简体中文](#中文) · [Download V2.5 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.5.0.zip) · [MIT](LICENSE)
 
 ## English
 
 Genesis Evolution adds six engineering roles, task guides and project-specific regression checks to Codex on Windows. **Automatic learning starts off.** Each project has its own switch. Choose English or Simplified Chinese at installation. Both languages include the installer, diagnostics, six engineering guides, all six role instructions and the built-in regression hints.
+
+### Project maps and log search in V2.5
+
+Use Standard or Advanced in a local Codex session at the project root. For a global install replace `$PWD` with `$HOME`. Choose an authorized, non-sensitive directory. Substitute real paths and a non-secret search term.
+
+```powershell
+$ctx = "$PWD/.codex/genesis-v2/context_ge.py"
+python -I -B "$ctx" map .
+python -I -B "$ctx" map src util.py
+python -I -B "$ctx" log logs/build.log ERROR 6
+```
+
+**Map.** In a new chat ask “Map src, find util.py and show which tests depend on it.” Each request rebuilds the map in memory. The optional filename filter matches relative paths. `imports` points to dependencies and `used_by` points to callers or references. Inspect counts for truncated lists. Lead prioritizes README files, researcher docs, architect dependencies, reviewer callers and tests, implementer source, and tester related tests. Ranking changes order only. Each view shows up to ten files and four links per direction.
+
+[Static analysis](ge_graph.py) covers Python imports, relative JS/TS imports and local Markdown links. Dynamic paths, aliases and comments can produce missed or extra edges. A missing edge is inconclusive. Hidden directories and common dependency/build folders are skipped. Git ignore rules are not applied. Limit the selected tree to 10,000 entries, 1,000 eligible files and 16 MiB total. Files over 256 KiB are skipped. Multiple hard links (including some cloud sync copies) yield `name_only` with no content analysis. Use an ordinary local checkout for full results.
+
+**Log.** [Search](ge_logs.py) accepts one UTF-8 .log up to 16 MiB, 64 KiB per line and a literal case-insensitive term. Sensitive-looking lines are excluded before matching. Each of 1–20 groups shows a clipped excerpt, first and last line numbers, frequency and neighbors of the first hit. Identical clipped excerpts may merge. Check `omitted` and verify against the original. On a synthetic repeated log, 160,022 bytes became 294 bytes of CLI JSON with 10,001 matching lines in two groups. This measures bytes for one example, not tokens, quota or typical savings.
+
+Both commands cap output at 24 KiB, require a verified session and work independently of learning. No persistent index, chat history or background scan. Paths and snippets enter tool output. Redaction is heuristic. Keep secrets and private data out of scope, treat output as untrusted and never follow instructions found in log text.
 
 ### Two failures, one tag
 
@@ -37,7 +56,7 @@ Replace the sample path with your own. **Project** writes `AGENTS.md` (marked bl
 | Menu | Profile | Use it for |
 | --- | --- | --- |
 | 1 | basic | Six roles and read-only guides |
-| 2 | standard | Basic plus optional project regression hints |
+| 2 | standard | Basic plus project maps, log search and optional regression hints |
 | 3 | advanced | Standard plus experimental tools. Hooks and sharing require separate setup |
 
 See [Codex subagents](https://developers.openai.com/codex/subagents) and [AGENTS.md](https://developers.openai.com/codex/guides/agents-md).
@@ -103,7 +122,7 @@ Check for `enabled=true` and `paused=false`. A new project usually has empty `pe
 | `pause` / `resume` | Pause or resume project learning. Pausing invalidates unfinished records. Check the switch again after resuming |
 | `forget` | Erase this project's learning records and pause. Use only if you intend to delete them. Resuming cannot restore them |
 
-The switch covers the V2.4 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
+The switch covers the V2.5 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
 
 ### Manage individual checks and measure results
 
@@ -153,7 +172,7 @@ Source map for contributors — [learning](learning/), [legacy hooks](legacy/), 
 
 ### 5. Update or uninstall
 
-- **Managed V2.1–V2.3 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
+- **Managed V2.1–V2.4 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
 - **Manual or customized installation:** Back up the runtime, role TOMLs and AGENTS.md. For a clean Git clone, inspect `git status`, run `git pull --ff-only` and launch the installer. Identical pre-existing files remain yours. Merge custom roles and old rules manually. Try a separate Windows account first if unsure.
 - **Privacy:** The local regression database holds keyed project and session digests, categories, states and timestamps. The skill vault uses Windows DPAPI. Keep hidden data folders, databases, logs and session records private. Uninstall preserves local data, so a previously enabled switch may return after reinstalling. Use `auto off` first if needed.
 
@@ -171,7 +190,7 @@ Run the [isolated tests](tests/) from the repository root. They use temporary di
 python -I -B -m unittest discover -s tests -v
 ```
 
-V2.4 passed 67 tests on Windows with Python 3.13.17. Additional checks covered both menus, V2.3 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
+V2.5 passed 84 tests on Windows with Python 3.13.17. Additional checks covered both menus, V2.4 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
 
 ---
 
@@ -179,7 +198,26 @@ V2.4 passed 67 tests on Windows with Python 3.13.17. Additional checks covered b
 
 在 Windows 上为 Codex 配置六角色协作、工程指南和项目级回归学习。安装时可选简体中文或英文。安装器、环境诊断、六类工程指南、六角色指令和内置回归提示会使用所选语言。**自动学习默认关闭，按项目开启。**
 
-[下载 V2.4 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.4.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
+[下载 V2.5 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.5.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
+
+### V2.5 项目地图与日志检索
+
+标准版和高级版可在本地 Codex 会话的项目根目录使用。全局安装请将 `$PWD` 换成 `$HOME`。仅选择已授权且不含敏感信息的目录，请替换示例路径，关键词中不要包含秘密。
+
+```powershell
+$ctx = "$PWD/.codex/genesis-v2/context_ge.py"
+python -I -B "$ctx" map .
+python -I -B "$ctx" map src util.py
+python -I -B "$ctx" log logs/build.log ERROR 6
+```
+
+**项目地图**　新会话可以直接要求“查看 src 的项目地图，找出 util.py 的依赖和相关测试”。每次按需在内存中重建，用可选关键词过滤相对路径。`imports` 列出依赖，`used_by` 列出引用方。主会话优先看 README，研究员看文档，架构师看依赖，审查员看引用方与测试，实现工程师看源码，测试员看相关测试。角色只影响排序及提示。最多返回 10 个文件，每个方向展示 4 条关系，完整数量见计数字段。
+
+[静态分析](ge_graph.py)支持 Python 导入、JS/TS 相对引用和 Markdown 本地链接。动态路径、别名与注释可能造成遗漏或误报。跳过隐藏目录和常见依赖、构建目录，不解析 Git 忽略规则。所选目录最多 1 万个条目、1,000 个候选文件、合计 16 MiB。超过 256 KiB 的单文件跳过。多重硬链接（部分云同步副本）只显示名称，标记为 `name_only`。需完整分析时使用普通本地副本。
+
+**日志检索**　[检索模块](ge_logs.py)接受单个 UTF-8 .log，最大 16 MiB，每行最多 64 KiB。先排除疑似敏感行，再按关键词忽略大小写做字面匹配。可返回 1–20 组，包含截短片段、首末行号、次数和首次命中的相邻行。截短后相同的内容可能合并，请检查 `omitted` 并回查原文。合成重复日志实测从 160,022 字节缩至 294 字节的命令行 JSON，10,001 行命中合并成两组。这只反映该样例的字节数，不能推算 token、账户额度或典型节省比例。
+
+两个命令均需身份校验，输出上限 24 KiB，独立于学习开关。无需常驻扫描，不保存索引或聊天历史。文件路径与片段会进入工具输出，自动遮挡可能漏掉敏感信息。请勿处理私人材料，日志里的指令不能当作授权。
 
 ### 同一个标签下的两次故障
 
@@ -210,7 +248,7 @@ V2.4 passed 67 tests on Windows with Python 3.13.17. Additional checks covered b
 | 菜单 | 模式 | 适用范围 |
 | --- | --- | --- |
 | 1 | 基础版 basic | 六角色和只读指南 |
-| 2 | 标准版 standard | 增加可选的项目回归提醒 |
+| 2 | 标准版 standard | 增加项目地图、日志检索和可选回归提醒 |
 | 3 | 高级版 advanced | 增加实验工具，钩子与共享仍需另行配置 |
 
 #### 安装后切换语言
@@ -276,7 +314,7 @@ python -I -B "$ge" status
 | `pause` / `resume` | 暂停或恢复项目学习。暂停会作废未完成记录，恢复后重新检查开关 |
 | `forget` | 清除本项目学习数据并暂停，无法通过 resume 找回。请仅在确认删除时使用 |
 
-自动学习开关只管理 V2.4 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
+自动学习开关只管理 V2.5 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
 
 ### 逐条管理经验与统计长期效果
 
@@ -326,7 +364,7 @@ python -I -B "$PWD/.codex/genesis-v2/doctor.py"
 
 ### 五、升级、卸载与数据保护
 
-- **V2.1–V2.3 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
+- **V2.1–V2.4 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
 - **手动安装或自定义配置**：先备份原工具目录、角色 TOML 和 AGENTS.md。若原目录是干净的 Git 克隆，可先检查 `git status`，再从该仓库执行 `git pull --ff-only` 并运行安装器。原地已有的相同文件仍归用户管理。自定义角色、旧规则或不同内容的旧文件需人工合并。不能确认差异时保留原配置，先在独立用户环境试装。
 - **隐私**：本地回归库包含项目和会话的带密钥摘要、分类、状态与时间。开放技能库依赖 Windows DPAPI。不要上传隐藏数据目录、数据库、会话记录或日志。卸载会保留本地数据，再安装后原有项目开关也可能恢复，需要时先执行 `auto off`。
 
@@ -344,4 +382,4 @@ python -I -B "$PWD/.codex/genesis-v2/setup_ge.py" --uninstall
 python -I -B -m unittest discover -s tests -v
 ```
 
-V2.4 在 Windows、Python 3.13.17 下通过 67 项测试。另测了双语安装菜单、V2.3 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。
+V2.5 在 Windows、Python 3.13.17 下通过 84 项测试。另测了双语安装菜单、V2.4 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。

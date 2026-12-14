@@ -76,7 +76,7 @@ def main():
                                            name+".toml", scope, profile, selected))
 
     label = ("中文" if selected == "zh" else "英文") if zh else ("Chinese" if selected == "zh" else "English")
-    print(f"Genesis Evolution 2.4 | Python {sys.version.split()[0]} | {label} | {scope} | {profile}")
+    print(f"Genesis Evolution 2.5 | Python {sys.version.split()[0]} | {label} | {scope} | {profile}")
     if scope == "project":
         print("项目角色仅在已信任的项目中加载。本检测只核对文件。" if zh else
               "Project roles require a trusted project. This check verifies files only.")
