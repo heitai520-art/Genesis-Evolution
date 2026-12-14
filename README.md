@@ -1,14 +1,42 @@
-# Genesis Evolution V3.0
+# Genesis Evolution V3.1
 
 Developed with assistance from [OpenAI Codex](https://openai.com/codex/) · 由 [OpenAI Codex](https://openai.com/codex/) 协助开发
 
-[English](#english) · [简体中文](#中文) · [Download V3.0 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.0.0.zip) · [MIT](LICENSE)
+[English](#english) · [简体中文](#中文) · [Download V3.1 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.1.0.zip) · [MIT](LICENSE)
 
 ## English
 
 Genesis Evolution adds six engineering roles, task guides and project-specific regression checks to Codex on Windows. **Automatic learning starts off.** Each project has its own switch. Choose English or Simplified Chinese at installation. Both languages include the installer, diagnostics, six engineering guides, all six role instructions and the built-in regression hints.
 
-### V3.0 — autonomous checklist experiments
+### V3.1 — two regressions with the same tag
+
+A pagination bug and an empty-list bug can both be `bug boundary` in a single session. Use a separate `case_id` for each. In Standard or Advanced mode, start at the authorized project root with automatic learning enabled. For global installs use `$HOME` instead of `$PWD`. These examples describe real events only. Never record a demo as a regression.
+
+```powershell
+$daily = "$PWD/.codex/genesis-v2/daily.py"
+python -I -B "$daily" auto bug boundary fail new
+```
+
+1. The lead receives a random 16-hex case ID. Substitute it for `CASE`. For a recurrence use `fail CASE`. For a distinct fault use `fail new` again. After the original test passes, run `auto bug boundary pass CASE` with the same prefix. Keep the returned review `ID` separate from the stable case ID.
+2. A direct tester independently reproduces the original failure, retests the fix and runs a counterexample. The tester supplies `verify ID accept CASE REVISION reproduced pass pass MS`. Use the actual 7–64 character lowercase hex revision or content digest and elapsed milliseconds (1–86400000). For an observed failed check use `reject` and the actual fields (`not_reproduced` or `fail`). Without evidence leave it pending.
+3. The lead runs `evidence ID` to inspect the evidence ID, timestamps, revision, results, duration and `chain_valid`. The local HMAC binds the report to the project and record. It can detect accidental changes. The key lives in the same database. A report cannot prove that a test ran, and no raw logs are stored.
+4. Run `preview ID` before `retire ID`. New experiments retain input IDs. Pending snapshots can be invalidated by any input, while active priorities are withdrawn only for matching inputs and selected tags. Pre-3.1 policies lack this mapping and appear in `legacy_tag_policies`. `restore ID` re-enables the check within its original lifetime without reactivating policies.
+
+The legacy no-case syntax remains single-flight per tag, skill and session. Earlier approvals show `role_only`. A named case cannot use that shortcut. Keep your own mapping from opaque IDs to tests. Forgetting the project or losing the last linked record ends ID reuse. Back up before upgrading and avoid alternating old and new writers on the same database.
+
+**Environment check.** Default diagnosis tests Python commands and discovers packages. In a trusted environment run `python -I -B "$PWD/.codex/genesis-v2/doctor.py" --deep` to load Playwright, launch a browser, check a local page and close it. Optionally set `$env:GE_BROWSER_PATH` to the absolute path of a trusted Chrome or Chromium executable. An invalid explicit path fails without fallback. `GE_PLAYWRIGHT_PATH` selects the package separately.
+
+**External synthetic checks.** These new fixtures were kept outside the repository. Each set was balanced. Times are single Windows runs, summed over calls. Review times include CLI startup. Other measurements include file reads. They exclude fixture creation.
+
+| Check | Cases | Accuracy | False positives | False negatives | Time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Review acceptance | 12 | 100% | 0/6 | 0/6 | 1172.241 ms |
+| Log redaction | 20 | 70% | 3/10 | 3/10 | 30.045 ms |
+| Dependency detection | 20 | 80% | 3/10 | 1/10 | 56.855 ms |
+
+The review test used twelve concurrent `db restore` cases and six invalid submissions. Redaction missed a Chinese passphrase label, an access code and a formatted phone number. The graph missed a Markdown reference link and counted examples in comments or inline code. Keep sensitive material out. These small checks do not measure real-world improvement.
+
+### Autonomous checklist experiments
 
 The Advanced profile can search for up to two existing checks to move to the front of a project's guide. The [optimizer](ge_optimizer.py) borrows feedback-guided revision from [GEPA](https://github.com/gepa-ai/gepa) and the measured trial loop from [autoresearch](https://github.com/karpathy/autoresearch). It uses a fixed bilingual vocabulary and local Python. No model calls, generated code, global rule edits or background daemon. Each run is explicitly started. Human approval remains a workflow requirement for activation.
 
@@ -60,7 +88,7 @@ Both commands cap output at 24 KiB, require a verified session and work independ
 
 ### Two failures, one tag
 
-We reproduced a V2.3 bug with two sessions in one project. A tester accepted a boundary check in A. Rejecting another boundary case in B erased A’s valid hint. With V2.4 the same test retained A’s check. Two pending reviews can also coexist across sessions. Within a single session, finish one case per category and tag before starting another.
+We reproduced a V2.3 bug with two sessions in one project. A tester accepted a boundary check in A. Rejecting another boundary case in B erased A’s valid hint. With V2.4 the same test retained A’s check. Two pending reviews can also coexist across sessions. Use named cases for parallel work within one session.
 
 ### 1. Install and verify
 
@@ -153,7 +181,7 @@ Check for `enabled=true` and `paused=false`. A new project usually has empty `pe
 | `pause` / `resume` | Pause or resume project learning. Pausing invalidates unfinished records. Check the switch again after resuming |
 | `forget` | Erase this project's learning records and pause. Use only if you intend to delete them. Resuming cannot restore them |
 
-The switch covers the V3.0 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
+The switch covers the V3.1 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
 
 ### Manage individual checks and measure results
 
@@ -170,7 +198,7 @@ Use the lead session at the project root. In these examples `$ge` points to `dai
 
 Regular `guide` and `status` reads do not count as impressions. Each ID gets one adoption, result and negative flag per lead session. No free text is accepted. Only the lead can submit these reports. They are self-reported and separate from independent candidate verification. `success_rate` divides successes by completed reports, excluding unknown results. `last_success` uses Unix seconds. `errors_reduced` sums before minus after across `comparisons` with paired counts (0–9999 each). Missing evidence is null. Compare like-for-like tests only.
 
-Identical tags share one recommendation, attributed to its highest-ranked record. Ranking uses (successes + 1) / (completed + negative flags + 2), with independent sessions and recency as tie-breakers. Restoration keeps the original 90-day deadline. Rejected or expired candidates cannot be restored. The old bulk `rollback SKILL` command is removed. V2.3 history stays in place. Existing void records cannot be reconstructed. Metrics start empty and expire with the record. The next project write cleans expired rows for that project.
+Records with the same case, category and tag share a recommendation. Ranking uses (successes + 1) / (completed + negative flags + 2), with independent sessions and recency as tie-breakers. Restoration keeps the original 90-day deadline. Rejected or expired candidates cannot be restored. The old bulk `rollback SKILL` command is removed. V2.3 history stays in place. Existing void records cannot be reconstructed. Metrics start empty and expire with the record. The next project write cleans expired rows for that project.
 
 ### Advanced offline evaluation
 
@@ -203,7 +231,7 @@ Source map for contributors — [learning](learning/), [legacy hooks](legacy/), 
 
 ### 5. Update or uninstall
 
-- **Managed V2.1–V2.5 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
+- **Managed V2.1–V3.0 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
 - **Manual or customized installation:** Back up the runtime, role TOMLs and AGENTS.md. For a clean Git clone, inspect `git status`, run `git pull --ff-only` and launch the installer. Identical pre-existing files remain yours. Merge custom roles and old rules manually. Try a separate Windows account first if unsure.
 - **Privacy:** The local regression database holds keyed project and session digests, categories, states and timestamps. The skill vault uses Windows DPAPI. Keep hidden data folders, databases, logs and session records private. Uninstall preserves local data, so a previously enabled switch may return after reinstalling. Use `auto off` first if needed.
 
@@ -221,7 +249,7 @@ Run the [isolated tests](tests/) from the repository root. They use temporary di
 python -I -B -m unittest discover -s tests -v
 ```
 
-V3.0 passed 97 tests on Windows with Python 3.13.17. Additional checks covered both menus, V2.5 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
+V3.1 passed 110 tests on Windows with Python 3.13.17. Additional checks covered both menus, V3.0 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
 
 ---
 
@@ -229,9 +257,37 @@ V3.0 passed 97 tests on Windows with Python 3.13.17. Additional checks covered b
 
 在 Windows 上为 Codex 配置六角色协作、工程指南和项目级回归学习。安装时可选简体中文或英文。安装器、环境诊断、六类工程指南、六角色指令和内置回归提示会使用所选语言。**自动学习默认关闭，按项目开启。**
 
-[下载 V3.0 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.0.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
+[下载 V3.1 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.1.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
 
-### V3.0 自主进化引擎
+### V3.1 同标签用例与独立审核
+
+分页越界和空列表故障都可能属于 `bug boundary`。用独立的 `case_id` 区分。标准版或高级版在已授权且开启学习的项目根目录执行，全局安装请把 `$PWD` 换成 `$HOME`。仅记录真实故障。
+
+```powershell
+$daily = "$PWD/.codex/genesis-v2/daily.py"
+python -I -B "$daily" auto bug boundary fail new
+```
+
+1. 主会话获得随机的 16 位十六进制用例编号，替换 `CASE`。同一故障复发用 `fail CASE`，不同故障再用 `fail new`。原用例修复通过后，用相同前缀执行 `auto bug boundary pass CASE`，返回本次审核编号 `ID`。
+2. 直属测试员独立复现原问题、复测修复版本并检查反例，执行 `verify ID accept CASE REVISION reproduced pass pass MS`。版本用实际提交或内容摘要的 7–64 位小写十六进制，耗时填实际毫秒数（1–86400000）。未通过用 `reject`，对应字段填 `not_reproduced` 或 `fail`。证据不足留待审。
+3. 主会话用 `evidence ID` 查看证据编号、时间、版本、结果、耗时和 `chain_valid`。本地 HMAC 把报告与项目和记录绑定，可检查意外改动。密钥与数据同库，无法抵御整库改写，也无法单凭报告证明实际执行。系统不保存原始日志。
+4. 先用 `preview ID` 预览，再用 `retire ID` 停用。新实验记录输入编号。待晋升快照可能因任一输入失效，已生效策略只因相关输入且对应入选标签而撤回。旧策略缺少映射，按标签保守处理并列在 `legacy_tag_policies`。`restore ID` 在原有效期内恢复检查项，不重新启用已撤回的策略。
+
+旧版无编号命令在同一会话内仍按类别和标签逐个处理。旧审核显示 `role_only`，带编号的用例不能绕过新证据要求。请自行保管编号和测试的对应关系。清除项目或最后一条关联记录过期清理后，编号不能复用。升级前请备份，避免新旧程序交替写入同一数据库。
+
+**环境实测**　默认诊断检查 Python 命令和包的可用性。可信环境中执行 `python -I -B "$PWD/.codex/genesis-v2/doctor.py" --deep`，实际加载 Playwright、启动浏览器、验证本地页面并关闭。可将 `$env:GE_BROWSER_PATH` 设为可信 Chrome 或 Chromium 可执行文件的绝对路径。显式路径无效时直接报告失败。`GE_PLAYWRIGHT_PATH` 单独指定模块。
+
+**仓库外合成评测**　使用仓库外新增样例，正负各半。耗时为 Windows 本机单次运行各用例累计，审核包含命令行启动，其他两项包含文件读取，均不含造数据时间。
+
+| 项目 | 样例数 | 准确率 | 误报 | 漏报 | 耗时 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 审核接受判定 | 12 | 100% | 0/6 | 0/6 | 1172.241 毫秒 |
+| 日志遮挡 | 20 | 70% | 3/10 | 3/10 | 30.045 毫秒 |
+| 依赖识别 | 20 | 80% | 3/10 | 1/10 | 56.855 毫秒 |
+
+审核组同时挂起 12 个 `db restore` 用例，其中 6 份提交无效。日志遮挡漏掉中文口令字段、访问码和带格式的电话号码。依赖识别漏掉 Markdown 引用式链接，并误识别注释和行内代码中的示例。请勿输入敏感材料。小样本结果不能代表真实使用收益。
+
+### 自主进化引擎
 
 高级版可以从本项目已核验的检查项中选出最多两个优先标签，让它们排在指南前面。[优化器](ge_optimizer.py)借鉴 [GEPA](https://github.com/gepa-ai/gepa) 根据反馈修订候选的方法和 [autoresearch](https://github.com/karpathy/autoresearch) 的对照实验流程。每次由用户授权启动，在本机用固定双语词表搜索，不调用模型、不生成可执行代码、不改全局规则、不安装后台服务。启用变更前仍须获得用户批准。
 
@@ -283,7 +339,7 @@ python -I -B "$ctx" log logs/build.log ERROR 6
 
 ### 同一个标签下的两次故障
 
-我们在同一项目的两个会话中复现了 V2.3 的误淘汰问题。会话 A 的边界检查已通过审核，会话 B 的另一条边界候选被拒绝时，A 的提示也消失了。升级后重跑同一用例，A 的提示仍然有效。不同会话还可以并行待审。同一会话内，同类别同标签仍需逐个处理。
+我们在同一项目的两个会话中复现了 V2.3 的误淘汰问题。会话 A 的边界检查已通过审核，会话 B 的另一条边界候选被拒绝时，A 的提示也消失了。升级后重跑同一用例，A 的提示仍然有效。不同会话还可以并行待审。同一会话内可用不同用例编号并行处理。
 
 ### 一、第一次安装
 
@@ -376,7 +432,7 @@ python -I -B "$ge" status
 | `pause` / `resume` | 暂停或恢复项目学习。暂停会作废未完成记录，恢复后重新检查开关 |
 | `forget` | 清除本项目学习数据并暂停，无法通过 resume 找回。请仅在确认删除时使用 |
 
-自动学习开关只管理 V3.0 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
+自动学习开关只管理 V3.1 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
 
 ### 逐条管理经验与统计长期效果
 
@@ -393,7 +449,7 @@ python -I -B "$ge" status
 
 普通 `guide` 和 `status` 不计展示。每个编号在同一主会话中只能各记录一次采用、结果和负面反馈。只接受主会话上报的限定字段，不收集自由文本。这些是使用报告，与候选经验的独立核验分开统计。`success_rate` 为成功次数除以已报告结果数，未报告不算失败。`last_success` 为最近成功的 Unix 秒数。`errors_reduced` 累加 `comparisons` 组前后错误数之差，前后各限 0–9999。缺少数据时返回 null。请仅比较相同用例和条件。
 
-同标签只展示一条提示，归到排名最高的编号。排序分数为（成功次数 + 1）÷（已报告结果数 + 负面反馈次数 + 2），同分再考虑独立会话数与时间。恢复不延长 90 天有效期。拒绝或过期的候选不能恢复。原批量 `rollback SKILL` 已移除。保留 V2.3 历史，无法重建旧版已作废的经验。指标从空开始，随经验到期，后续项目写入只清理本项目的过期记录。
+同一用例、类别和标签只展示一条提示，归到排名最高的编号。排序分数为（成功次数 + 1）÷（已报告结果数 + 负面反馈次数 + 2），同分再考虑独立会话数与时间。恢复不延长 90 天有效期。拒绝或过期的候选不能恢复。原批量 `rollback SKILL` 已移除。保留 V2.3 历史，无法重建旧版已作废的经验。指标从空开始，随经验到期，后续项目写入只清理本项目的过期记录。
 
 ### 高级版离线对照评测
 
@@ -426,7 +482,7 @@ python -I -B "$PWD/.codex/genesis-v2/doctor.py"
 
 ### 五、升级、卸载与数据保护
 
-- **V2.1–V2.5 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
+- **V2.1–V3.0 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
 - **手动安装或自定义配置**：先备份原工具目录、角色 TOML 和 AGENTS.md。若原目录是干净的 Git 克隆，可先检查 `git status`，再从该仓库执行 `git pull --ff-only` 并运行安装器。原地已有的相同文件仍归用户管理。自定义角色、旧规则或不同内容的旧文件需人工合并。不能确认差异时保留原配置，先在独立用户环境试装。
 - **隐私**：本地回归库包含项目和会话的带密钥摘要、分类、状态与时间。开放技能库依赖 Windows DPAPI。不要上传隐藏数据目录、数据库、会话记录或日志。卸载会保留本地数据，再安装后原有项目开关也可能恢复，需要时先执行 `auto off`。
 
@@ -444,4 +500,4 @@ python -I -B "$PWD/.codex/genesis-v2/setup_ge.py" --uninstall
 python -I -B -m unittest discover -s tests -v
 ```
 
-V3.0 在 Windows、Python 3.13.17 下通过 97 项测试。另测了双语安装菜单、V2.5 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。
+V3.1 在 Windows、Python 3.13.17 下通过 110 项测试。另测了双语安装菜单、V3.0 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。

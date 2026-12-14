@@ -23,11 +23,12 @@ def experiment(db, key, skill, now, budget):
     current, tags = daily.active_policy(db, key, skill, now)
     records = db.execute("""
         SELECT s.id,s.tag,s.stamp,o.viewer,COALESCE(o.finished,o.shown),o.result,o.negative
-        FROM signals s LEFT JOIN outcomes o ON o.signal=s.id AND (o.result IS NOT NULL OR o.negative=1)
+        FROM signals s JOIN outcomes o ON o.signal=s.id AND (o.result IS NOT NULL OR o.negative=1)
         WHERE s.project=? AND s.skill=? AND s.state='accepted' AND s.stamp>?
         ORDER BY COALESCE(o.finished,o.shown),o.viewer,s.id LIMIT 10001
         """, (key, skill, now-daily.VALID)).fetchall()
     need(len(records) <= 10000)
+    need(all(daily.usable(db,key,i,now) for i in {r[0] for r in records}))
     events = [(viewer, tag, int(result == "success" and not negative))
               for _, tag, _, viewer, _, result, negative in records if result is not None or negative]
     # The optimizer receives no paths, database connection, or executable candidate text.
@@ -53,6 +54,9 @@ def act(db, args, who, now):
         fingerprint TEXT NOT NULL, parent INTEGER, tags TEXT NOT NULL, proof TEXT NOT NULL, state TEXT NOT NULL)""")
     db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS single_live_policy
                   ON experiments(project,skill) WHERE state='active'""")
+    db.execute("""CREATE TABLE IF NOT EXISTS policy_inputs(
+        experiment INTEGER NOT NULL REFERENCES experiments(id) ON DELETE CASCADE,
+        signal INTEGER NOT NULL, PRIMARY KEY(experiment,signal))""")
     if action in ("run","rollback","status"):
         skill = target
         current, tags = daily.active_policy(db,key,skill,now)
@@ -86,6 +90,10 @@ def act(db, args, who, now):
             number = secrets.randbits(52)+1
             db.execute("""INSERT INTO experiments VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending')""",
                        (number,key,skill,thread,now,expires,budget,fingerprint,parent,json.dumps(report["candidate"]),proof))
+            db.execute("""INSERT INTO policy_inputs SELECT DISTINCT ?,s.id
+                          FROM signals s JOIN outcomes o ON s.id=o.signal
+                          WHERE s.project=? AND s.skill=? AND s.state='accepted' AND s.stamp>?
+                          AND (o.result IS NOT NULL OR o.negative=1)""",(number,key,skill,now-daily.VALID))
             report["id"] = number
         return report
 
@@ -138,6 +146,7 @@ def main(args):
         path = daily.location()
         need(path.is_file())
         with closing(sqlite3.connect(path.as_uri()+"?mode=rw",uri=True,timeout=3)) as db, db:
+            db.execute("PRAGMA foreign_keys=ON")
             db.execute("BEGIN IMMEDIATE")
             result = act(db,args,who,int(time.time()))
         print(json.dumps(result))

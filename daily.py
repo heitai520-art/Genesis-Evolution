@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import re
 import sqlite3
 import sys
 import time
@@ -69,10 +70,18 @@ def init(db):
       result TEXT CHECK(result IN ('success','failure')), finished INTEGER,
       negative INTEGER NOT NULL DEFAULT 0, before_errors INTEGER, after_errors INTEGER,
       PRIMARY KEY(signal,viewer));
-    CREATE UNIQUE INDEX IF NOT EXISTS pending_once ON signals(project,owner,skill,tag)
-      WHERE state IN ('failed','pending');
-    """)
+    CREATE TABLE IF NOT EXISTS case_links(
+      signal INTEGER PRIMARY KEY REFERENCES signals(id) ON DELETE CASCADE,
+      case_id TEXT NOT NULL, started INTEGER NOT NULL, passed INTEGER);
+    CREATE INDEX IF NOT EXISTS case_lookup ON case_links(case_id);
+    CREATE TABLE IF NOT EXISTS review_evidence(
+      signal INTEGER PRIMARY KEY REFERENCES signals(id) ON DELETE CASCADE,
+      payload TEXT NOT NULL, seal TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS signal_lookup ON signals(project,owner,skill,tag,state);
+        """)
     with db:
+        # act() serializes the case-aware lookup and insert with BEGIN IMMEDIATE.
+        db.execute("DROP INDEX IF EXISTS pending_once")
         db.execute("INSERT INTO meta SELECT ? WHERE NOT EXISTS(SELECT 1 FROM meta)",
                    (secrets.token_bytes(32),))
 
@@ -91,6 +100,9 @@ def paused(db,key):
 def statistics(db,key,now,skill=None):
     # Older databases can serve read-only guides before the first write.
     modern=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='outcomes'").fetchone()
+    cases=dict(db.execute("""SELECT c.signal,c.case_id FROM case_links c JOIN signals s ON s.id=c.signal
+                             WHERE s.project=?""",(key,))) if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='case_links'").fetchone() else {}
     join=("LEFT JOIN outcomes o ON o.signal=s.id" if modern else
           "LEFT JOIN (SELECT NULL viewer,NULL adopted,NULL result,NULL finished,"
           "NULL negative,NULL before_errors,NULL after_errors) o ON 0")
@@ -105,7 +117,7 @@ def statistics(db,key,now,skill=None):
         AND s.state IN ('accepted','retired','suspended','review')
         GROUP BY s.id ORDER BY s.stamp DESC,s.id DESC""",(key,now-VALID,skill,skill))
     for i,k,t,state,stamp,owner,seen,used,n,wins,last,neg,pairs,delta in rows:
-        yield owner,dict(id=i,skill=k,tag=t,state=state,accepted_at=stamp,
+        yield owner,dict(id=i,case_id=cases.get(i),skill=k,tag=t,state=state,accepted_at=stamp,
                          shown=seen,used=used,completed=n,successes=wins,
                          success_rate=wins/n if n else None,last_success=last,
                          negative=neg,comparisons=pairs,errors_reduced=delta)
@@ -128,14 +140,81 @@ def active_policy(db,key,skill,now):
     return None,[]
 
 
-def reset_policy(db,key,signal):
+def affected(db,key,signal,skill,tag):
     if not experiments_exist(db):
-        return
+        return [],[]
+    mapped=db.execute("SELECT 1 FROM sqlite_master WHERE name='policy_inputs' AND type='table'").fetchone()
+    hits,legacy=[],[]
+    for i,raw,stage in db.execute("""SELECT id,tags,state FROM experiments WHERE project=? AND skill=?
+                              AND state IN ('active','prior','verified','pending')""",(key,skill)):
+        if stage in ("active","prior") and tag not in json.loads(raw):
+            continue
+        if mapped and db.execute("SELECT 1 FROM policy_inputs WHERE experiment=?",(i,)).fetchone():
+            if not db.execute("SELECT 1 FROM policy_inputs WHERE experiment=? AND signal=?",(i,signal)).fetchone():
+                continue
+        else:
+            legacy.append(i)
+        hits.append(i)
+    return sorted(hits),sorted(legacy)
+
+
+def reset_policy(db,key,signal):
     skill,tag=db.execute("SELECT skill,tag FROM signals WHERE project=? AND id=?",(key,signal)).fetchone()
-    for i,raw in db.execute("""SELECT id,tags FROM experiments WHERE project=? AND skill=?
-                              AND state IN ('active','prior','verified','pending')""",(key,skill)).fetchall():
-        if tag in json.loads(raw):
-            db.execute("UPDATE experiments SET state='reverted' WHERE id=?",(i,))
+    for i in affected(db,key,signal,skill,tag)[0]:
+        db.execute("UPDATE experiments SET state='reverted' WHERE id=? AND project=?",(i,key))
+
+
+def seal(db,key,i,raw):
+    secret=db.execute("SELECT secret FROM meta").fetchone()[0]
+    return hmac.new(secret,json.dumps([key,i,raw]).encode(),hashlib.sha256).hexdigest()
+
+
+def case_info(db,key,i,now,preview):
+    row=db.execute("""SELECT s.skill,s.tag,s.state,c.case_id,c.started,c.passed,e.payload,e.seal
+        FROM signals s LEFT JOIN case_links c ON c.signal=s.id
+        LEFT JOIN review_evidence e ON e.signal=s.id
+        WHERE s.project=? AND s.id=? AND s.stamp>?""",(key,i,now-VALID)).fetchone()
+    need(row)
+    skill,tag,state,case,started,passed,raw,mac=row
+    result=dict(id=i,skill=skill,tag=tag,state=state,case_id=case)
+    if preview:
+        hits,legacy=affected(db,key,i,skill,tag)
+        return dict(result,affected_policies=hits,legacy_tag_policies=legacy)
+    if not raw and case:
+        return dict(result,kind="missing",chain_valid=False)
+    if not raw:
+        return dict(result,kind="role_only" if state in ("accepted","retired","review","suspended") else "unverified",
+                    chain_valid=False)
+    if not hmac.compare_digest(seal(db,key,i,raw),mac):
+        return dict(result,chain_valid=False)
+    data=json.loads(raw)
+    valid=(data["case_id"],data["skill"],data["tag"],data["started"],data["passed"])==(
+        case,skill,tag,started,passed)
+    return dict(result,**{k:v for k,v in data.items() if k not in result},chain_valid=valid)
+
+
+def usable(db,key,i,now):
+    # Pre-3.1 databases have no case metadata until their first write.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='case_links'").fetchone():
+        return True
+    report=case_info(db,key,i,now,False)
+    return report.get("kind")=="role_only" or (
+        report["chain_valid"] and report.get("decision")=="accept")
+
+
+def record_review(db,key,i,skill,tag,case,decision,details,now):
+    supplied,revision,repro,retest,counter,elapsed=details
+    need(case==supplied and case is not None)
+    success=(repro,retest,counter)==("reproduced","pass","pass")
+    need(success==(decision=="accept"))
+    started,passed=db.execute("SELECT started,passed FROM case_links WHERE signal=?",(i,)).fetchone()
+    need(passed and started<=passed<=now)
+    evidence_id=secrets.token_hex(12)
+    raw=json.dumps(dict(kind="tester_report",evidence_id=evidence_id,case_id=case,skill=skill,tag=tag,
+        started=started,passed=passed,reviewed=now,decision=decision,revision=revision,
+        reproduction=repro,retest=retest,counterexample=counter,duration_ms=int(elapsed)),sort_keys=True)
+    db.execute("INSERT INTO review_evidence VALUES(?,?,?)",(i,raw,seal(db,key,i,raw)))
+    return dict(case_id=case,evidence_id=evidence_id)
 
 
 def hints(db,key,now,skill=None):
@@ -143,35 +222,46 @@ def hints(db,key,now,skill=None):
         return []
     groups={}
     for owner,item in statistics(db,key,now,skill):
-        if item["state"]=="accepted":
-            groups.setdefault((item["skill"],item["tag"]),[]).append((owner,item))
+        if item["state"]=="accepted" and usable(db,key,item["id"],now):
+            groups.setdefault((item["skill"],item["tag"],item["case_id"] or ""),[]).append((owner,item))
 
     def rank(item):
         # One prior success and failure limit the impact of tiny samples.
         return ((item["successes"]+1)/(item["completed"]+item["negative"]+2),
                 item["last_success"] or 0,item["accepted_at"],item["id"])
 
-    boosts={k:active_policy(db,key,k,now)[1] for k in {k for k,_ in groups}}
+    policies={k:active_policy(db,key,k,now) for k in {k for k,_,_ in groups}}
+    linked={}
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='policy_inputs'").fetchone():
+        for k,(number,_) in policies.items():
+            if number:
+                linked[k]={i for i, in db.execute("SELECT signal FROM policy_inputs WHERE experiment=?",(number,))}
+
+    def boosted(k,t,i):
+        return t in policies[k][1] and (not linked.get(k) or i in linked[k])
+
+    def representative(k,t,records):
+        return max((item for _,item in records),key=lambda x:(boosted(k,t,x["id"]),rank(x)))
 
     def priority(pair):
         records=pair[1]
         score,last,stamp,_=max(rank(item) for _,item in records)
-        boost=boosts[pair[0][0]]
-        tag=pair[0][1]
+        k,tag,_=pair[0]
+        boost=policies[k][1] if boosted(k,tag,representative(k,tag,records)["id"]) else []
         return (boost.index(tag) if tag in boost else 2,-score,-len({owner for owner,_ in records}),-last,-stamp,pair[0])
 
     rows=[]
-    for (k,t),records in sorted(groups.items(),key=priority):
-        best=max((item for _,item in records),key=rank)
-        rows.append((k,t,len({owner for owner,_ in records}),len(records),best["id"]))
+    for (k,t,case),records in sorted(groups.items(),key=priority):
+        best=representative(k,t,records)
+        rows.append((k,t,len({owner for owner,_ in records}),len(records),best["id"],case))
     if ge_locale.language(ROOT)=="en":
-        return [dict(id=i,skill=k,tag=t,threads=n,revision=v,priority=t in boosts[k],
+        return [dict(id=i,case_id=case or None,skill=k,tag=t,threads=n,revision=v,priority=boosted(k,t,i),
                      advice=ge_locale.FOCUS[k]+" "+ge_locale.CHECK[t]+
                      (" Confirmed independently more than once. Prioritize this case for regression testing." if n>=2 else ""))
-                for k,t,n,v,i in rows]
-    return [dict(id=i,skill=k,tag=t,threads=n,revision=v,priority=t in boosts[k],
+                for k,t,n,v,i,case in rows]
+    return [dict(id=i,case_id=case or None,skill=k,tag=t,threads=n,revision=v,priority=boosted(k,t,i),
                  advice=FOCUS[k]+"。"+CHECK[t]+"。"+("多次独立确认，优先将该反例纳入回归测试。" if n>=2 else ""))
-            for k,t,n,v,i in rows]
+            for k,t,n,v,i,case in rows]
 
 
 def measure(db,key,thread,args,now):
@@ -185,6 +275,7 @@ def measure(db,key,thread,args,now):
     i=int(args[1])
     need(db.execute("SELECT 1 FROM signals WHERE id=? AND project=? AND state='accepted'",
                     (i,key)).fetchone())
+    need(usable(db,key,i,now))
     pair=(i,thread)
     if action=="use":
         change=db.execute("""UPDATE outcomes SET adopted=? WHERE signal=? AND viewer=?
@@ -209,6 +300,8 @@ def act(db,args,who,now):
     db.execute("BEGIN IMMEDIATE")
     key,thread=keys(db,project,owner)
     action=args[0]
+    if action in ("preview","evidence"):
+        return case_info(db,key,int(args[1]),now,action=="preview")
     if action not in ("stats","status") and args!=["auto","status"]:
         db.execute("""DELETE FROM signals WHERE project=? AND (stamp<=? OR
                       (state IN ('failed','pending','void') AND stamp<=?))""",
@@ -233,6 +326,10 @@ def act(db,args,who,now):
         pending=[dict(id=i,skill=k,tag=t) for i,k,t in db.execute(
             """SELECT id,skill,tag FROM signals WHERE project=? AND owner=?
             AND state='pending' AND stamp>?""",(key,thread,now-TTL))]
+        for item in pending:
+            case=db.execute("SELECT case_id FROM case_links WHERE signal=?",(item["id"],)).fetchone()
+            if case:
+                item["case_id"]=case[0]
         return dict(paused=paused(db,key),pending=pending,active=hints(db,key,now))
     if action in ("pause","resume","forget"):
         if action!="resume" and db.execute("SELECT 1 FROM sqlite_master WHERE name='cycles' AND type='table'").fetchone():
@@ -262,6 +359,8 @@ def act(db,args,who,now):
         return dict(records=[item for _,item in statistics(db,key,now)])
     need(not paused(db,key))
     if action in ("retire","restore"):
+        if action=="restore":
+            need(usable(db,key,int(args[1]),now))
         targets=("accepted","review","suspended") if action=="retire" else ("retired","review","suspended")
         state="retired" if action=="retire" else "accepted"
         changed=db.execute("""UPDATE signals SET state=? WHERE project=? AND id=?
@@ -274,9 +373,17 @@ def act(db,args,who,now):
         need(db.execute("SELECT 1 FROM auto_feedback WHERE project=?",(key,)).fetchone())
         return measure(db,key,thread,args,now)
     if action=="observe":
-        _,skill,t,result=args
-        row=db.execute("""SELECT id,state FROM signals WHERE project=? AND owner=?
-            AND skill=? AND tag=? AND state IN ('failed','pending')""",(key,thread,skill,t)).fetchone()
+        _,skill,t,result=args[:4]
+        case=args[4] if len(args)==5 else None
+        if case=="new":
+            case=secrets.token_hex(8)
+        elif case:
+            need(db.execute("""SELECT 1 FROM case_links c JOIN signals s ON c.signal=s.id
+                 WHERE s.project=? AND s.skill=? AND s.tag=? AND c.case_id=?""",(key,skill,t,case)).fetchone())
+        extra={"case_id":case} if case else {}
+        row=db.execute("""SELECT s.id,s.state FROM signals s LEFT JOIN case_links c ON c.signal=s.id
+            WHERE s.project=? AND s.owner=? AND s.skill=? AND s.tag=? AND c.case_id IS ?
+            AND s.state IN ('failed','pending')""",(key,thread,skill,t,case)).fetchone()
         if row:
             marked=db.execute("SELECT 1 FROM auto_signals WHERE id=?",(row[0],)).fetchone()
             need(bool(marked)==automatic)
@@ -289,19 +396,26 @@ def act(db,args,who,now):
                            (secrets.randbits(52)+1,key,thread,skill,t,now))
                 if automatic:
                     db.execute("INSERT INTO auto_signals VALUES(last_insert_rowid())")
-            return dict(state="failed")
+                if case:
+                    db.execute("INSERT INTO case_links VALUES(last_insert_rowid(),?,?,NULL)",(case,now))
+            return dict(state="failed",**extra)
         need(row)
         db.execute("UPDATE signals SET state='pending' WHERE id=?",(row[0],))
-        return dict(state="pending",id=row[0],skill=skill,tag=t)
-    _,number,decision=args
+        if case:
+            db.execute("UPDATE case_links SET passed=COALESCE(passed,?) WHERE signal=?",(now,row[0]))
+        return dict(state="pending",id=row[0],skill=skill,tag=t,**extra)
+    _,number,decision=args[:3]
     row=db.execute("""SELECT skill,tag FROM signals WHERE id=? AND project=? AND owner=?
         AND state='pending' AND stamp>?""",(int(number),key,thread,now-TTL)).fetchone()
     need(row)
+    link=db.execute("SELECT case_id FROM case_links WHERE signal=?",(int(number),)).fetchone()
+    need(bool(link)==(len(args)==9))
+    extra=record_review(db,key,int(number),*row,link[0],decision,args[3:],now) if link else {}
     if decision=="reject":
         db.execute("UPDATE signals SET state='void' WHERE id=?",(int(number),))
-        return dict(state="quarantined")
+        return dict(state="quarantined",**extra)
     db.execute("UPDATE signals SET state='accepted',stamp=? WHERE id=?",(now,int(number)))
-    return dict(state="accepted")
+    return dict(state="accepted",**extra)
 
 
 def numeric(value,limit=18):
@@ -309,9 +423,17 @@ def numeric(value,limit=18):
 
 
 def validate(args):
+    if len(args)==5 and args[0] in ("auto","observe"):
+        need((args[4]=="new" and args[3]=="fail") or re.fullmatch("[0-9a-f]{16}",args[4]))
+        return validate(args[:4])
+    if len(args)==9 and args[0]=="verify":
+        need(re.fullmatch("[0-9a-f]{16}",args[3]) and re.fullmatch("[0-9a-f]{7,64}",args[4])
+             and args[5] in ("reproduced","not_reproduced") and args[6] in ("pass","fail")
+             and args[7] in ("pass","fail") and numeric(args[8],8) and 0<int(args[8])<=86400000)
+        return validate(args[:3])
     allowed=(len(args)==1 and args[0] in ("status","stats","pause","resume","forget") or
              len(args)==2 and args[0]=="track" and args[1] in FOCUS or
-             len(args)==2 and args[0] in ("retire","restore","use","negative") and numeric(args[1]) or
+             len(args)==2 and args[0] in ("retire","restore","use","negative","preview","evidence") and numeric(args[1]) or
              len(args) in (3,5) and args[0]=="outcome" and numeric(args[1])
              and args[2] in ("success","failure") and all(numeric(x,4) for x in args[3:]) or
              len(args)==3 and args[0]=="guide" and args[1] in ROLES and args[2] in FOCUS or

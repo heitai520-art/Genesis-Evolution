@@ -413,7 +413,7 @@ def interactive(args):
 
     if not sys.stdin.isatty() and hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8")
-    print("Genesis Evolution 3.0")
+    print("Genesis Evolution 3.1")
     args.lang = choose("1 简体中文   2 English   3 取消 / Cancel", {"1": "zh", "2": "en"})
     zh = args.lang == "zh"
     scope = choose("1 项目级（推荐）   2 当前用户全局   3 取消" if zh else
@@ -472,10 +472,10 @@ def main():
         print(("安装范围 " if zh else "Scope ") + scope + " | " + str(codex))
         if zh:
             action = "已卸载" if args.uninstall else "已安装"
-            print(f"{action} Genesis Evolution 3.0（变更 {len(changes)} 个文件）。")
+            print(f"{action} Genesis Evolution 3.1（变更 {len(changes)} 个文件）。")
         else:
             action = "Uninstalled" if args.uninstall else "Installed"
-            print(f"{action} Genesis Evolution 3.0 ({len(changes)} files changed).")
+            print(f"{action} Genesis Evolution 3.1 ({len(changes)} files changed).")
         if not args.uninstall:
             if scope == "project":
                 print("请在已信任的项目中使用专业角色。安装程序不更改项目的信任设置。" if zh else

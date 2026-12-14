@@ -34,11 +34,104 @@ def playwright():
         return False, "probe_failed"
 
 
-def main():
-    zh = setup_ge.cli_language() == "zh"
+def diagnostic_args(zh):
     parser = setup_ge.Parser("zh" if zh else "en",
                              "只读检查安装文件、角色和可选依赖。" if zh else __doc__)
-    args = parser.parse_args()
+    parser.add_argument("--deep", action="store_true",
+                        help="加载可信 Playwright 并实际启动浏览器检查本地页面" if zh else
+                        "Load trusted Playwright and launch a browser to check a local page")
+    return parser.parse_args()
+
+
+def python_command(command):
+    exe = shutil.which(command[0])
+    if not exe:
+        return False
+    try:
+        result = subprocess.run([exe, *command[1:], "-I", "-B", "-S", "-c",
+                                 "import sys; print(int(sys.version_info >= (3,11)))"],
+                                capture_output=True, timeout=5)
+        return result.returncode == 0 and result.stdout.strip() == b"1"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def deep_check():
+    helper = setup_ge.source_path(setup_ge.SOURCE, "playwright_runtime.cjs")
+    try:
+        proc = subprocess.run([shutil.which("node") or "node", str(helper), "--deep"],
+                              capture_output=True, timeout=32,
+                              env={k: v for k, v in os.environ.items() if k.upper() != "NODE_OPTIONS"})
+        report = json.loads(proc.stdout)
+        if not isinstance(report, dict):
+            return {}
+        if proc.returncode and report.get("reason") == "ok":
+            return {}
+        return report
+    except subprocess.TimeoutExpired:
+        return {"reason": "timeout"}
+    except (OSError, ValueError):
+        return {}
+
+
+def environment(zh, deep):
+    def report(label, ok, optional=True):
+        print(("[OK] " if ok else "[WARN] " if optional else "[FAIL] ") + label)
+
+    commands = []
+    for command in (["python"], ["py", "-3"]):
+        ok = python_command(command)
+        commands.append(ok)
+        report(" ".join(command) + (" 命令实测 3.11+" if zh else " command test 3.11+"), ok)
+    if not any(commands):
+        print("[WARN] 请安装 Python 3.11+ 并重新打开终端。" if zh else
+              "[WARN] Install Python 3.11+ and reopen the terminal.")
+    report("可选组件 Node.js" if zh else "Optional Node.js", bool(shutil.which("node")))
+    available, detail = playwright()
+    report(("Playwright 包发现" if zh else "Playwright package discovery") + f" [{detail}]", available)
+    if not available:
+        print("[WARN] 检查 Node.js、GE_PLAYWRIGHT_PATH 或 Playwright 安装。" if zh else
+              "[WARN] Check Node.js, GE_PLAYWRIGHT_PATH or the Playwright installation.")
+    if "GE_BROWSER_PATH" in os.environ:
+        path = Path(os.environ["GE_BROWSER_PATH"])
+        valid = path.is_absolute() and path.is_file() and os.access(path, os.X_OK)
+        report("GE_BROWSER_PATH " + ("绝对可执行文件路径" if zh else "absolute executable path"),
+               valid and (os.name != "nt" or path.suffix.lower() == ".exe"))
+    else:
+        report("Chrome " + ("标准位置" if zh else "standard location"), bool(shutil.which("chrome") or any(
+            (Path(os.environ[key]) / "Google/Chrome/Application/chrome.exe").is_file()
+            for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA") if key in os.environ)))
+    if not deep:
+        print("[INFO] 未加载 Playwright 或启动浏览器。仅在可信环境中运行 --deep。" if zh else
+              "[INFO] Package loading and browser launch untested. Use --deep only in a trusted environment.")
+        return True
+    data = deep_check() if available else {}
+    reason = data.get("reason")
+    hints = {
+        "load_failed": ("检查 Playwright 模块与依赖", "Check Playwright module and dependencies"),
+        "invalid_browser_path": ("检查 GE_BROWSER_PATH 绝对路径", "Check absolute GE_BROWSER_PATH"),
+        "explicit_launch_failed": ("指定浏览器启动失败，不自动回退", "Explicit browser failed, no fallback"),
+        "launch_failed": ("检查 Chrome 或配套 Chromium", "Check Chrome or bundled Chromium"),
+        "page_failed": ("本地页面验证失败", "Local page verification failed"),
+        "close_failed": ("浏览器关闭失败", "Browser close failed"),
+        "timeout": ("检测超时", "Diagnostic timed out"),
+    }
+    loaded = data.get("loaded") is True
+    started = loaded and data.get("launched") is True
+    verified = started and data.get("page") is True and reason == "ok"
+    report("Playwright 模块加载" if zh else "Playwright module load", loaded, False)
+    report("浏览器实际启动" if zh else "Browser launch", started, False)
+    report("本地页面与关闭" if zh else "Local page and shutdown", verified, False)
+    if not verified:
+        code = reason if isinstance(reason, str) and reason in hints else "probe_failed"
+        hint = hints.get(code, ("检查 Node.js 和 Playwright", "Check Node.js and Playwright"))
+        print(f"[FAIL] {code} - {hint[0 if zh else 1]}")
+    return verified
+
+
+def main():
+    zh = setup_ge.cli_language() == "zh"
+    args = diagnostic_args(zh)
     home = (args.home or Path.home()).absolute()
     failures = []
     try:
@@ -76,7 +169,7 @@ def main():
                                            name+".toml", scope, profile, selected))
 
     label = ("中文" if selected == "zh" else "英文") if zh else ("Chinese" if selected == "zh" else "English")
-    print(f"Genesis Evolution 3.0 | Python {sys.version.split()[0]} | {label} | {scope} | {profile}")
+    print(f"Genesis Evolution 3.1 | Python {sys.version.split()[0]} | {label} | {scope} | {profile}")
     if scope == "project":
         print("项目角色仅在已信任的项目中加载。本检测只核对文件。" if zh else
               "Project roles require a trusted project. This check verifies files only.")
@@ -109,25 +202,21 @@ def main():
     if degraded:
         fallback = ("只读指南模式。请从 Codex 会话项目根目录重试" if zh else
                     "Read-only guides only. Retry from the Codex project root")
+        if code == "unsupported_schema":
+            fallback += "。请检查 Genesis 与 Codex 版本兼容性，不要修改会话库" if zh else (
+                ". Check Genesis/Codex compatibility. Do not edit the session database")
+        elif code == "database_unavailable":
+            fallback += "。请检查会话库权限与可用性" if zh else ". Check session database permissions and availability"
     else:
         fallback = "拒绝访问。请检查实际角色和项目根目录。" if zh else "Access denied. Check your role and project root."
     check("Codex 项目会话" if zh else "Codex project session", lambda: valid,
           f"{help_text[0 if zh else 1]} [{code}]. {fallback}", degraded)
-    check("可选组件 Node.js" if zh else "Optional Node.js", lambda: shutil.which("node"),
-          "仅网页评估需要" if zh else "Only needed for web evaluation", True)
-    available, detail = playwright()
-    check(("可选组件 Playwright" if zh else "Optional Playwright") + f" [{detail}]", lambda: available,
-          "检查 GE_PLAYWRIGHT_PATH 或本地 Playwright 安装" if zh else
-          "Check GE_PLAYWRIGHT_PATH or the local Playwright installation", True)
-    check("可选组件 Chrome" if zh else "Optional Chrome", lambda: shutil.which("chrome") or any(
-        (Path(os.environ[key]) / "Google/Chrome/Application/chrome.exe").is_file()
-        for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA") if key in os.environ),
-        "标准路径下未检测到 Chrome" if zh else "Chrome not found in standard locations", True)
+    env_ok = environment(zh, args.deep)
     if failures:
         print("核心检查失败。" if zh else "Core checks failed.")
     else:
         print("核心文件校验通过。请新建 Codex 会话。" if zh else "Core files verified. Start a new Codex session.")
-    return int(bool(failures))
+    return int(bool(failures) or not env_ok)
 
 
 if __name__ == "__main__":
