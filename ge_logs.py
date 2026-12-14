@@ -36,19 +36,39 @@ _COUNTER = re.compile(
 )
 _PACKAGE = re.compile(r"(?<![\w.])@[a-z0-9_-]{1,40}/[a-z0-9._-]{1,80}(?=$|\s)", re.I)
 
+# A count needs a unit and a reporting context, not just a long digit sequence.
+_QUANTITY = re.compile(
+    r"\b(?:processed|loaded|parsed|scanned|indexed|wrote|read|received|sent|"
+    r"transferred|downloaded|uploaded|copied|(?:download|upload|transfer) complete)"
+    r"\s{1,8}[0-9]{1,12}\s{1,8}(?:records?|rows?|files?|items?|entries|bytes?|[kmgt]i?b)"
+    r"(?=$|[\s,;.)])"
+    r"|(?:处理|扫描|加载|读取|写入|下载|上传|传输)了?\s{0,8}[0-9]{1,12}\s{0,8}(?:条记录|行|字节|个文件)"
+    r"(?=$|[\s,;，。])", re.I,
+)
+_STATUS = re.compile(
+    r"(?:\bsession[ _-](?:length|duration|timeout|lifetime|age)\s{0,8}(?:[:=]\s{0,8})?"
+    r"[0-9]{1,9}(?:\.[0-9]{1,6})?\s{0,8}(?:ms|[smh]|seconds?|minutes?|hours?)"
+    r"|\b(?:active|concurrent|open|max|closed)\s{1,8}sessions?\s{0,8}[:=]\s{0,8}[0-9]{1,9}"
+    r"|\b(?:job|test|build|check|suite|pipeline)(?:[ _-](?:state|result|status))?"
+    r"\s{0,8}[:=]\s{0,8}pass"
+    r"|\bsession\s{1,8}(?:started|closed|ended|expired|initialized|created))"
+    r"(?=$|[,;]|\s+(?:$|[,;]))", re.I,
+)
 
 _PARSER = re.compile(
-    r"\b(?:unexpected|invalid|unknown|missing|unrecognized)\s+token\b(?=\s+(?:at|in|on|near)\s+(?:line|column|position)\b)",
+    r"\b(?:unexpected|invalid|unknown|missing|unrecognized)\s+token\b"
+    r"(?=(?:\s+in\s+(?:source|input|expression|document))?"
+    r"\s+(?:at|in|on|near)\s+(?:line|column|position|offset)\b)",
     re.IGNORECASE,
 )
 
 
-# Only relax the scheme check on common public documentation paths.
-# Retain all other checks on the host, path, and surrounding text.
+# Allow static documentation shapes, never userinfo, queries or free-form
+# fragments. Check the rest of the URL for sensitive values before masking.
 _DOC_URL = re.compile(
     r"\bhttps?://(?=(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}/"
-    r"(?:docs?|guide|manual|reference|help|documentation|tutorial|readme)"
-    r"(?:/[a-z0-9._-]{1,48}){0,8}/?(?:\s|$))", re.IGNORECASE,
+    r"(?:docs?|guides?|manual|reference|help|documentation|tutorial|readme|faq|rfc)"
+    r"(?:/[a-z0-9._-]{1,48}){0,8}/?(?:#[a-z][a-z0-9_-]{0,39})?(?:\s|$))", re.IGNORECASE,
 )
 _RISK = re.compile(
     r"pass(?:word|wd|phrase)|pwd\b|auth(?:orization)?\b|cookie|session|secret|token|credential"
@@ -77,18 +97,23 @@ def _sensitive(line):
         probe = _DOC_URL.sub(" ", probe)
     probe = _METRIC.sub(" ", probe)
     probe = _COUNTER.sub(" ", probe)
+    probe = _QUANTITY.sub(" ", probe)
+    probe = _STATUS.sub(" ", probe)
     probe = _PARSER.sub(" ", probe)
     if "@" in probe:
         probe = _PACKAGE.sub(" ", probe)
     return bool(_RISK.search(probe))
 
 
-def _excerpt(line):
-    # The caller has already inspected the complete line before clipping.
-    # A documentation-shaped URL can still identify an internal host or project.
+def _visible_parts(line):
+    # Never let matches or adjacent excerpts identify a host or its anchors.
     normalized = unicodedata.normalize("NFKC", line)
     if "://" in normalized:
-        line = re.sub(r"https?://\S+", "[link]", normalized, flags=re.IGNORECASE)
+        return re.split(r"https?://\S+", normalized, flags=re.IGNORECASE)
+    return [line]
+
+
+def _excerpt(line):
     text = " ".join(line.split())
     return text[:120] + ("…" if len(text) > 120 else "")
 
@@ -135,8 +160,9 @@ def search(path: Path, query: str, limit: int) -> dict:
             hidden = in_key or continuation or marker
             continuation = ((marker and line.rstrip().endswith((":", "=", "：", "＝", ": |", ": >"))) or
                             (continuation and (not line.strip() or line[0].isspace())))
-            safe = "[redacted]" if hidden else line
-            hit = not hidden and needle in line.casefold()
+            parts = [] if hidden else _visible_parts(line)
+            safe = "[redacted]" if hidden else "[link]".join(parts)
+            hit = any(needle in part.casefold() for part in parts)
             if "-----END" in line:
                 in_key = False
             if pending is not None:

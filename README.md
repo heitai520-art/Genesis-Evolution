@@ -1,12 +1,37 @@
-# Genesis Evolution V3.2
+# Genesis Evolution V3.3
 
 Developed with assistance from [OpenAI Codex](https://openai.com/codex/) · 由 [OpenAI Codex](https://openai.com/codex/) 协助开发
 
-[English](#english) · [简体中文](#中文) · [Download V3.2 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.2.0.zip) · [MIT](LICENSE)
+[English](#english) · [简体中文](#中文) · [Download V3.3 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.3.0.zip) · [MIT](LICENSE)
 
 ## English
 
 Genesis Evolution adds six engineering roles, task guides and project-specific regression checks to Codex on Windows. **Automatic learning starts off.** Each project has its own switch. Choose English or Simplified Chinese at installation. Both languages include the installer, diagnostics, six engineering guides, all six role instructions and the built-in regression hints.
+
+### V3.3 — dependency maps for synced Git repositories
+
+If ordinary `map` reports `name_only` because sync software created hard links, use **map-head** to inspect committed dependencies. In a Standard or Advanced installation run this from the local Codex project root. Replace `$PWD` with `$HOME` for a global install. Replace `.` with a project-relative repository root when needed. The filename filter is optional.
+
+```powershell
+$ctx = "$PWD/.codex/genesis-v2/context_ge.py"
+python -I -B "$ctx" map-head .
+python -I -B "$ctx" map-head . context_ge.py
+```
+
+**Check the commit before relying on the results.** The [snapshot reader](ge_snapshot.py) pins local HEAD, intersects tracked paths with eligible files still present, reads Git blobs into memory and checks their object IDs. `source=git-head`, `commit` and `hardlinks_resolved` identify the snapshot and coverage. Staged, unstaged and untracked content is excluded. Removed files are omitted. The ordinary map still skips hard-linked contents. Log commands still refuse hard links.
+
+Use only a trusted repository, Git metadata and installed Git with `--no-lazy-fetch` support (tested with Git for Windows 2.56.1). Requires an ordinary local `.git` directory and complete local objects. Linked worktrees, redirected object stores and non-Git folders are unsupported. Missing data never triggers a fallback to reading the hard-linked source. No checkout or fetch is needed. In a synced checkout of `ad35fd0`, all 64 eligible files and 72 dependency edges matched a separately extracted copy of that commit.
+
+#### Fewer benign log lines hidden
+
+V3.3 recognizes more counters with explicit units, session and job statuses, parser positions and documentation links. It checks the rest of the line for sensitive fields. Accepted web addresses are masked before matching and display. Neither a hidden host nor the generated `[link]` placeholder counts as a keyword hit.
+
+| Frozen synthetic log set | Correct | Benign lines hidden | Sensitive lines missed |
+| --- | ---: | ---: | ---: |
+| V3.2 | 50/64 (78.13%) | 14/32 (43.75%) | 0/32 |
+| V3.3 | 58/64 (90.63%) | 6/32 (18.75%) | 0/32 |
+
+This new set was withheld during tuning. No planted sensitive marker appeared in hits or adjacent excerpts. The separate 100 older log cases were used for development. All passed. These samples cannot establish safety on private data. Use only authorized non-sensitive logs and prefer `log-count` when excerpts are unnecessary.
 
 ### V3.2 — safer log search and more precise project maps
 
@@ -102,7 +127,7 @@ python -I -B "$ctx" log logs/build.log ERROR 6
 
 **Map.** In a new chat ask “Map src, find util.py and show which tests depend on it.” Each request rebuilds the map in memory. The optional filename filter matches relative paths. `imports` points to dependencies and `used_by` points to callers or references. Inspect counts for truncated lists. Lead prioritizes README files, researcher docs, architect dependencies, reviewer callers and tests, implementer source, and tester related tests. Ranking changes order only. Each view shows up to ten files and four links per direction.
 
-[Static analysis](ge_graph.py) covers Python imports, relative JS/TS imports and local Markdown links. Dynamic paths, aliases and comments can produce missed or extra edges. A missing edge is inconclusive. Hidden directories and common dependency/build folders are skipped. Git ignore rules are not applied. Limit the selected tree to 10,000 entries, 1,000 eligible files and 16 MiB total. Files over 256 KiB are skipped. Multiple hard links (including some cloud sync copies) yield `name_only` with no content analysis. Use an ordinary local checkout for full results.
+[Static analysis](ge_graph.py) covers Python imports, relative JS/TS imports and local Markdown links. Dynamic paths, aliases and comments can produce missed or extra edges. A missing edge is inconclusive. Hidden directories and common dependency/build folders are skipped. Git ignore rules are not applied. Limit the selected tree to 10,000 entries, 1,000 eligible files and 16 MiB total. Files over 256 KiB are skipped. Multiple hard links (including some cloud sync copies) yield `name_only` with no content analysis. Use `map-head` for the committed version or an ordinary local copy for current edits.
 
 **Log.** [Search](ge_logs.py) accepts one UTF-8 .log up to 16 MiB, 64 KiB per line and a literal case-insensitive term. Sensitive-looking lines are excluded before matching. Each of 1–20 groups shows a clipped excerpt, first and last line numbers, frequency and neighbors of the first hit. Identical clipped excerpts may merge. Check `omitted` and verify against the original. On a synthetic repeated log, 160,022 bytes became 294 bytes of CLI JSON with 10,001 matching lines in two groups. This measures bytes for one example, not tokens, quota or typical savings.
 
@@ -203,7 +228,7 @@ Check for `enabled=true` and `paused=false`. A new project usually has empty `pe
 | `pause` / `resume` | Pause or resume project learning. Pausing invalidates unfinished records. Check the switch again after resuming |
 | `forget` | Erase this project's learning records and pause. Use only if you intend to delete them. Resuming cannot restore them |
 
-The switch covers the V3.2 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
+The switch covers the V3.3 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
 
 ### Manage individual checks and measure results
 
@@ -253,7 +278,7 @@ Source map for contributors — [learning](learning/), [legacy hooks](legacy/), 
 
 ### 5. Update or uninstall
 
-- **Managed V2.1–V3.1 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
+- **Managed V2.1–V3.2 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
 - **Manual or customized installation:** Back up the runtime, role TOMLs and AGENTS.md. For a clean Git clone, inspect `git status`, run `git pull --ff-only` and launch the installer. Identical pre-existing files remain yours. Merge custom roles and old rules manually. Try a separate Windows account first if unsure.
 - **Privacy:** The local regression database holds keyed project and session digests, categories, states and timestamps. The skill vault uses Windows DPAPI. Keep hidden data folders, databases, logs and session records private. Uninstall preserves local data, so a previously enabled switch may return after reinstalling. Use `auto off` first if needed.
 
@@ -271,7 +296,7 @@ Run the [isolated tests](tests/) from the repository root. They use temporary di
 python -I -B -m unittest discover -s tests -v
 ```
 
-V3.2 passed 122 tests on Windows with Python 3.13.17. Additional checks covered both menus, V3.1 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
+V3.3 passed 131 tests on Windows with Python 3.13.17. Additional checks covered both menus, V3.2 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
 
 ---
 
@@ -279,7 +304,32 @@ V3.2 passed 122 tests on Windows with Python 3.13.17. Additional checks covered 
 
 在 Windows 上为 Codex 配置六角色协作、工程指南和项目级回归学习。安装时可选简体中文或英文。安装器、环境诊断、六类工程指南、六角色指令和内置回归提示会使用所选语言。**自动学习默认关闭，按项目开启。**
 
-[下载 V3.2 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.2.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
+[下载 V3.3 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.3.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
+
+### V3.3 同步目录的 Git 依赖地图
+
+同步软件创建多重硬链接，导致普通 `map` 只返回 `name_only` 时，可用 **map-head** 分析已提交版本。标准版和高级版在本地 Codex 项目根目录执行。全局安装把 `$PWD` 换成 `$HOME`。仓库位于项目子目录时，把 `.` 换成仓库根目录的相对路径。文件名过滤参数可省略。
+
+```powershell
+$ctx = "$PWD/.codex/genesis-v2/context_ge.py"
+python -I -B "$ctx" map-head .
+python -I -B "$ctx" map-head . context_ge.py
+```
+
+**先核对提交号，再使用分析结果。** [快照模块](ge_snapshot.py)固定本地 HEAD，只分析当前仍存在且符合过滤条件的已跟踪路径，在内存中读取 Git 对象并核对对象摘要。`source=git-head` 表示快照来源，`commit` 是提交号，`hardlinks_resolved` 是从快照取得内容的多重硬链接文件数。暂存、未暂存和未跟踪内容都不包含在内，已删除文件不列入。普通地图仍跳过多重硬链接内容，日志命令仍拒绝硬链接。
+
+仅用于可信仓库、可信 Git 元数据及支持 `--no-lazy-fetch` 的本机 Git（实测 Git for Windows 2.56.1）。要求普通本地 `.git` 目录及完整对象，不支持链接工作树、外部对象库或非 Git 目录。缺少对象时不会改读硬链接源文件，无需检出或拉取。实测同步目录提交 `ad35fd0` 的 64 个候选文件与 72 条依赖关系，均与同一提交的独立解压副本一致。
+
+#### 减少正常日志误挡
+
+新增带单位计数、会话状态、任务结果、解析器位置和文档链接识别。同行其他敏感字段仍会检查。允许保留的链接会在检索和显示前遮挡，隐藏的主机名与自动生成的 `[link]` 占位符均不算关键词命中。
+
+| 独立合成日志盲测 | 判定正确 | 误挡正常行 | 漏挡敏感行 |
+| --- | ---: | ---: | ---: |
+| V3.2 | 50/64（78.13%） | 14/32（43.75%） | 0/32 |
+| V3.3 | 58/64（90.63%） | 6/32（18.75%） | 0/32 |
+
+这批新样例未参与调优。命中片段和相邻行均未发现预埋的敏感标记。另有 100 条参与开发的历史日志用例全部通过，单独统计。小样本无法保证真实日志不会漏报。仅处理获授权的非敏感日志，无需查看片段时优先用 `log-count`。
 
 ### V3.2 日志遮挡与项目依赖识别
 
@@ -375,7 +425,7 @@ python -I -B "$ctx" log logs/build.log ERROR 6
 
 **项目地图**　新会话可以直接要求“查看 src 的项目地图，找出 util.py 的依赖和相关测试”。每次按需在内存中重建，用可选关键词过滤相对路径。`imports` 列出依赖，`used_by` 列出引用方。主会话优先看 README，研究员看文档，架构师看依赖，审查员看引用方与测试，实现工程师看源码，测试员看相关测试。角色只影响排序及提示。最多返回 10 个文件，每个方向展示 4 条关系，完整数量见计数字段。
 
-[静态分析](ge_graph.py)支持 Python 导入、JS/TS 相对引用和 Markdown 本地链接。动态路径、别名与注释可能造成遗漏或误报。跳过隐藏目录和常见依赖、构建目录，不解析 Git 忽略规则。所选目录最多 1 万个条目、1,000 个候选文件、合计 16 MiB。超过 256 KiB 的单文件跳过。多重硬链接（部分云同步副本）只显示名称，标记为 `name_only`。需完整分析时使用普通本地副本。
+[静态分析](ge_graph.py)支持 Python 导入、JS/TS 相对引用和 Markdown 本地链接。动态路径、别名与注释可能造成遗漏或误报。跳过隐藏目录和常见依赖、构建目录，不解析 Git 忽略规则。所选目录最多 1 万个条目、1,000 个候选文件、合计 16 MiB。超过 256 KiB 的单文件跳过。多重硬链接（部分云同步副本）只显示名称，标记为 `name_only`。已提交版本可用 `map-head`，分析当前改动请使用普通本地副本。
 
 **日志检索**　[检索模块](ge_logs.py)接受单个 UTF-8 .log，最大 16 MiB，每行最多 64 KiB。先排除疑似敏感行，再按关键词忽略大小写做字面匹配。可返回 1–20 组，包含截短片段、首末行号、次数和首次命中的相邻行。截短后相同的内容可能合并，请检查 `omitted` 并回查原文。合成重复日志实测从 160,022 字节缩至 294 字节的命令行 JSON，10,001 行命中合并成两组。这只反映该样例的字节数，不能推算 token、账户额度或典型节省比例。
 
@@ -476,7 +526,7 @@ python -I -B "$ge" status
 | `pause` / `resume` | 暂停或恢复项目学习。暂停会作废未完成记录，恢复后重新检查开关 |
 | `forget` | 清除本项目学习数据并暂停，无法通过 resume 找回。请仅在确认删除时使用 |
 
-自动学习开关只管理 V3.2 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
+自动学习开关只管理 V3.3 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
 
 ### 逐条管理经验与统计长期效果
 
@@ -526,7 +576,7 @@ python -I -B "$PWD/.codex/genesis-v2/doctor.py"
 
 ### 五、升级、卸载与数据保护
 
-- **V2.1–V3.1 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
+- **V2.1–V3.2 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
 - **手动安装或自定义配置**：先备份原工具目录、角色 TOML 和 AGENTS.md。若原目录是干净的 Git 克隆，可先检查 `git status`，再从该仓库执行 `git pull --ff-only` 并运行安装器。原地已有的相同文件仍归用户管理。自定义角色、旧规则或不同内容的旧文件需人工合并。不能确认差异时保留原配置，先在独立用户环境试装。
 - **隐私**：本地回归库包含项目和会话的带密钥摘要、分类、状态与时间。开放技能库依赖 Windows DPAPI。不要上传隐藏数据目录、数据库、会话记录或日志。卸载会保留本地数据，再安装后原有项目开关也可能恢复，需要时先执行 `auto off`。
 
@@ -544,4 +594,4 @@ python -I -B "$PWD/.codex/genesis-v2/setup_ge.py" --uninstall
 python -I -B -m unittest discover -s tests -v
 ```
 
-V3.2 在 Windows、Python 3.13.17 下通过 122 项测试。另测了双语安装菜单、V3.1 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。
+V3.3 在 Windows、Python 3.13.17 下通过 131 项测试。另测了双语安装菜单、V3.2 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。

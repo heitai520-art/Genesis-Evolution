@@ -190,12 +190,27 @@ def build(root: Path, files: list[str]) -> dict[str, list[str]]:
                 if not os.path.samestat(current, expected) or current.st_nlink != 1:
                     continue
                 data = source.read(MAX_BYTES + 1)
-            if len(data) > MAX_BYTES or b"\0" in data:
-                continue
-            text = data.decode("utf-8-sig")
-            edges = (_python(name, text, allowed) if ext == ".py" else
-                     _relative(name, text, allowed, ext in JS_EXTENSIONS))
-            graph[name] = sorted(set(edges) - {name})
+            graph[name] = _edges(name,data,allowed)
         except (OSError, SyntaxError, ValueError, RecursionError, OverflowError):
             continue
+    return graph
+
+
+def _edges(name,data,allowed):
+    ext = posixpath.splitext(name)[1].lower()
+    if len(data) > MAX_BYTES or b"\0" in data:
+        return []
+    text = data.decode("utf-8-sig")
+    edges = (_python(name, text, allowed) if ext == ".py" else
+             _relative(name, text, allowed, ext in JS_EXTENSIONS))
+    return sorted(set(edges) - {name})
+
+
+def from_snapshot(blobs):
+    graph = {}
+    for name,data in blobs.items():
+        try:
+            graph[name] = _edges(name,data,blobs)
+        except (SyntaxError,ValueError,RecursionError,OverflowError):
+            graph[name] = []
     return graph

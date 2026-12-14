@@ -123,6 +123,38 @@ class LogSearch(unittest.TestCase):
         report=logs.search(self.path,"note",1)
         self.assertEqual(report["rows"][0]["text"],"note [link]")
 
+    def test_reporting_context_is_required_for_long_counts(self):
+        for metric in ("uploaded 7891234 bytes", "processed 9876543 records",
+                       "扫描 10000000 条记录", "session duration 15 minUtes",
+                       "active sessions: 34", "session closed", "build result=pass",
+                       "unrecognized token in expression at offset 4"):
+            with self.subTest(metric=metric):
+                self.path.write_text(f"probe {metric}\nprobe {metric}; pin=0213\n", encoding="utf8")
+                result = logs.search(self.path, "probe", 3)
+                self.assertEqual(result["matches"], 1)
+                self.assertEqual(result["rows"][0]["after"], "[redacted]")
+        for value in ("9876543 records", "processed 9876543", "processed 1234567890123 rows",
+                      "session duration=private", "session length: 7891234",
+                      "session opened: sample", "job state: pass=sample",
+                      "session closed; user@example.net", "processed 9876543 records /Users/demo"):
+            with self.subTest(value=value):
+                self.path.write_text(f"probe {value}", encoding="utf8")
+                self.assertEqual(logs.search(self.path, "probe", 3)["matches"], 0)
+
+    def test_documentation_links_hidden_before_match_and_context(self):
+        self.path.write_text("note https://example.org/faq#installation\n"
+                             "probe\nnote https://example.org/rfc/rfc1010.html", encoding="utf8")
+        result = logs.search(self.path, "probe", 1)["rows"][0]
+        self.assertEqual((result["before"], result["after"]), ("note [link]", "note [link]"))
+        self.assertEqual(logs.search(self.path, "link", 1)["matches"], 0)
+        self.assertEqual(logs.search(self.path, "installation", 1)["matches"], 0)
+        self.assertEqual(logs.search(self.path, "example.org", 1)["matches"], 0)
+        for suffix in ("?access_code=sample", "#password", "#code=sample", "/private_key",
+                       "/home/demo", "/12345678", "#install account_token=mock"):
+            with self.subTest(suffix=suffix):
+                self.path.write_text("probe https://example.org/faq"+suffix, encoding="utf8")
+                self.assertEqual(logs.search(self.path, "probe", 1)["matches"], 0)
+
     def test_telemetry_fields_are_narrow(self):
         for metric in ("elapsed_ms=9000001", "bytes read: 8100000", "会话数 28",
                        "处理耗时 8000000 微秒", "unexpected token at line 20",
