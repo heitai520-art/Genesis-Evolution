@@ -1,10 +1,132 @@
 # Genesis Evolution V2.1
 
+Developed with assistance from [OpenAI Codex](https://openai.com/codex/) · 由 [OpenAI Codex](https://openai.com/codex/) 协助开发
+
+[English](#english) · [简体中文](#中文) · [Download V2.1 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.1.0.zip)
+
+## English
+
+Genesis Evolution adds six engineering roles, task guides and project-specific regression checks to Codex on Windows. **Automatic learning starts off.** Each project has its own switch. The installer adds instructions and role definitions. The runtime and built-in guides currently use Chinese.
+
+### 1. Install and verify
+
+Use Windows, a local Codex installation and [Python 3.11 or later](https://www.python.org/downloads/windows/). Python 3.13 was tested. Check that `python --version` or `py -3 --version` works in PowerShell. Core features use the Python standard library. You do not need administrator privileges, Git, Node.js or a separate API key.
+
+1. Download the ZIP above, choose **Extract All**, and open the folder containing `install.cmd`.
+2. Double-click `install.cmd`. Look for `Installed Genesis Evolution 2.1` and `Core files verified`. A session warning is expected outside Codex.
+3. Open your project in a **new local Codex chat** and paste this request.
+
+> From the project root, run `python -I -B "$HOME/.codex/genesis-v2/daily.py" guide lead review`. Report the skill, role, version and whether the guide is readable. Leave project files unchanged.
+
+Expect `skill=review`, `role=lead` and a nonempty guide. Version 1 is normal for a new guide. If you only have the Python launcher, use `py -3` in place of `python` and tell Codex to do the same.
+
+Alternatively, run this command in PowerShell from the extracted folder.
+
+```powershell
+.\install.cmd
+```
+
+[The installer](setup_ge.py) copies the runtime to `$HOME/.codex/genesis-v2`, places five TOML files in `$HOME/.codex/agents` and appends a marked [instruction block](integrations/rules.md) to your user-level `$HOME/.codex/AGENTS.md`. These instructions apply across projects. The installer leaves model choices, approval policy and system PATH intact. It installs no background service. See [Codex subagents](https://developers.openai.com/codex/subagents) and [AGENTS.md](https://developers.openai.com/codex/guides/agents-md).
+
+### 2. Work with the six roles
+
+The lead handles simple tasks directly and delegates when useful. Specialists inherit the model and reasoning settings of the parent session. Available tools and concurrency depend on your Codex environment.
+
+| Role | Responsibility |
+| --- | --- |
+| lead | Own the main conversation, coordinate work and verify results |
+| [researcher](integrations/agents/researcher.toml) | Check evidence, sources and current behavior without editing |
+| [architect](integrations/agents/architect.toml) | Review interfaces, dependencies and migration risks |
+| [implementer](integrations/agents/implementer.toml) | Make scoped changes in assigned files |
+| [reviewer](integrations/agents/reviewer.toml) | Check permissions, edge cases and regressions independently |
+| [tester](integrations/agents/tester.toml) | Reproduce failures, test counterexamples and verify candidates |
+
+Try asking Codex:
+
+> Have the researcher investigate duplicate submissions. Once the cause is confirmed, let the implementer fix it and the tester independently rerun the original case. Report reproduction steps and remaining gaps.
+
+Browse the six guides directly or replace `review` in the example command with the relevant key. Choose [bug](library/bug.md), [web](library/web.md), [review](library/review.md), [test](library/test.md), [db](library/db.md) or [win](library/win.md).
+
+### 3. Enable automatic learning for one project
+
+In a local Codex lead session for an authorized, non-sensitive project, ask:
+
+> Enable Genesis Evolution automatic learning only for this project. Run daily.py auto on and confirm auto status. Leave legacy hooks and cross-project sharing off.
+
+Alternatively, ask the lead to run these commands from its original project root. A standalone terminal lacks the required Codex identity.
+
+```powershell
+$ge = "$HOME/.codex/genesis-v2/daily.py"
+python -I -B "$ge" auto on
+python -I -B "$ge" auto status
+python -I -B "$ge" status
+```
+
+Check for `enabled=true` and `paused=false`. A new project usually has empty `pending` and `active` lists. Codex must load the rules, recognize a regression and invoke the scripts for learning to occur.
+
+1. For a reproducible regression, the lead records a category, a tag and a failure. Passing the same case after the fix creates a candidate. Supported tags are `privacy`, `boundary`, `isolation`, `replay`, `restore` and `compat`.
+2. A direct tester subagent in the same project independently checks the fix and a counterexample using sanitized instructions. The lead cannot approve its own candidate. An unverified candidate expires 24 hours after the failure was recorded.
+3. Once accepted, the check can appear in `local_checks` when the same project loads the relevant guide. Accepted signals last 90 days. They select predefined checks without storing raw test text, training a model or rewriting global rules.
+
+| Arguments to daily.py | Effect |
+| --- | --- |
+| `auto status` | Show this project's switch and pause state |
+| `status` | Show pending checks for this session and active project hints |
+| `auto off` | Stop automatic recording and invalidate unfinished automatic candidates while keeping accepted hints |
+| `pause` / `resume` | Pause or resume project learning. Pausing invalidates unfinished records. Check the switch again after resuming |
+| `forget` | Erase this project's learning records and pause. Use only if you intend to delete them. Resuming cannot restore them |
+
+The switch covers the V2.1 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
+
+### 4. Diagnostics and troubleshooting
+
+Run the read-only diagnostic in PowerShell. It does not print credentials or thread IDs.
+
+```powershell
+python -I -B "$HOME/.codex/genesis-v2/doctor.py"
+```
+
+| Symptom | What to check |
+| --- | --- |
+| Python too old | Install Python 3.11+ and reopen PowerShell |
+| Existing user file or Genesis rules | Back up your configuration and follow the migration notes below. The installer stops on conflicts |
+| Custom CODEX_HOME or AGENTS.override.md | Check which directory and instructions Codex actually uses. The installer targets the default user directory |
+| available=false or session warning | Start a fresh local Codex chat at the project root. Verify the actual role. Role checks depend on CODEX_THREAD_ID and the threads table in state_5.sqlite. If incompatible, read the guides directly. Leave the session database untouched |
+| Checksum failure or locally modified file | Compare contents, encoding and line endings with the original release before restoring files |
+| Node.js, Playwright or Chrome warning | Only web evaluation uses these. The scripts expect Playwright at `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright`. Detection checks presence only |
+| Batch logs unavailable | No project is registered by default. Advanced users can initialize an empty database with `python -B "$HOME/.codex/genesis-v2/engine/evolve.py" status`. An active count of zero means no version is enabled |
+
+### 5. Update or uninstall
+
+- **Managed V2.1 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit.
+- **Manual V2.0 installation:** Back up the runtime, role TOMLs and AGENTS.md. For a clean Git clone, inspect `git status`, run `git pull --ff-only` and launch the installer. Identical pre-existing files remain yours. Merge custom roles and old rules manually. Try a separate Windows account first if unsure.
+- **Privacy:** The local regression database holds keyed project and session digests, categories, states and timestamps. The skill vault uses Windows DPAPI. Keep hidden data folders, databases, logs and session records private. Uninstall preserves local data, so a previously enabled switch may return after reinstalling. Use `auto off` first if needed.
+
+From the original extracted folder, run the command below to remove unchanged managed files and the managed rules block. Then start a new Codex chat.
+
+```powershell
+python -I -B .\setup_ge.py --uninstall
+```
+
+### 6. Developer checks
+
+Run the [isolated tests](tests/) from the repository root. They use temporary directories, synthetic sessions and disposable databases.
+
+```powershell
+python -I -B -m unittest discover -s tests -v
+```
+
+V2.1 passed 23 tests on Windows with Python 3.13.17. Codex CLI 0.177.4 loaded the lead rules and all five specialist descriptions in `debug prompt-input`. Coverage does not extend to every Codex version, a clean physical machine or automatic detection of every real-world regression.
+
+---
+
+## 中文
+
 在 Windows 上为 Codex 配置六角色协作、工程指南和项目级回归学习。解压后双击安装，启动新的 Codex 会话即可使用。**自动学习默认关闭，按项目开启。**
 
 [下载 V2.1 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.1.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
 
-## 一、第一次安装
+### 一、第一次安装
 
 准备 Windows、本地 Codex 和 [Python 3.11 或更高版本](https://www.python.org/downloads/windows/)。建议使用已验证的 Python 3.13。安装 Python 时确保 PowerShell 可以执行 `python --version` 或 `py -3 --version`。基础功能只用 Python 标准库，不需要管理员权限、Git、Node.js 或额外 API 密钥。
 
@@ -24,7 +146,7 @@
 
 **安装会影响当前 Windows 用户的 Codex 会话。** 安装器把运行文件写入 `$HOME/.codex/genesis-v2`，把五份 TOML 写入 `$HOME/.codex/agents`，在全局 `$HOME/.codex/AGENTS.md` 追加带起止标记的规则。不会修改模型、审批策略、系统 PATH 或注册后台服务。参考 [Codex 自定义代理](https://developers.openai.com/codex/subagents) 和 [AGENTS.md 规则](https://developers.openai.com/codex/guides/agents-md)。
 
-## 二、如何使用六个角色
+### 二、如何使用六个角色
 
 主会话按任务需要分工，简单问题直接处理。专业角色继承当前模型和推理设置。实际并发数和可用能力受 Codex 环境限制。
 
@@ -43,7 +165,7 @@
 
 只想学习方法时，直接阅读 [缺陷修复](library/bug.md)、[网页开发](library/web.md)、[代码审查](library/review.md)、[自动测试](library/test.md)、[数据库迁移](library/db.md) 和 [Windows 维护](library/win.md)。对应参数为 `bug`、`web`、`review`、`test`、`db`、`win`。
 
-## 三、按项目开启自动学习
+### 三、按项目开启自动学习
 
 在已授权、非敏感的项目根目录新建 Codex 主会话，发送以下请求。
 
@@ -76,7 +198,7 @@ python -I -B "$ge" status
 
 自动学习开关只管理 V2.1 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
 
-## 四、检测与排查
+### 四、检测与排查
 
 安装后可在 PowerShell 重新运行检测。检测不打印凭据或会话编号。
 
@@ -94,7 +216,7 @@ python -I -B "$HOME/.codex/genesis-v2/doctor.py"
 | Node.js、Playwright 或 Chrome 警告 | 仅影响可选网页评估。脚本从 `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright` 加载 Playwright，检测仅检查是否存在 |
 | 批次日志不可用 | 默认不登记或启用项目。高级用户可执行 `python -B "$HOME/.codex/genesis-v2/engine/evolve.py" status` 初始化空库。active=0 表示没有启用版本 |
 
-## 五、升级、卸载与数据保护
+### 五、升级、卸载与数据保护
 
 - **V2.1 管理的安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。
 - **V2.0 手动安装**：先备份原工具目录、角色 TOML 和 AGENTS.md。若原目录是干净的 Git 克隆，可先检查 `git status`，再从该仓库执行 `git pull --ff-only` 并运行安装器。原地已有的相同文件仍归用户管理。自定义角色、旧规则或不同内容的旧文件需人工合并。不能确认差异时保留原配置，先在独立用户环境试装。
@@ -106,7 +228,7 @@ python -I -B "$HOME/.codex/genesis-v2/doctor.py"
 python -I -B .\setup_ge.py --uninstall
 ```
 
-## 六、开发者验证
+### 六、开发者验证
 
 在仓库根目录运行隔离测试。测试使用临时用户目录、合成会话与临时数据库。
 
