@@ -1,0 +1,11 @@
+.local/
+.daily/
+.evolution/
+*.sqlite*
+*.db*
+*.log
+.env*
+__pycache__/
+*.pyc
+*.pem
+*.key
