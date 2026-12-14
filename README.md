@@ -1,119 +1,117 @@
-# Genesis Evolution V2.0
+# Genesis Evolution V2.1
 
-为 Windows 上的 Codex 提供六类工程指南、按项目保存的回归经验和独立核验流程。下载后即可阅读指南。要让脚本识别角色、读取项目经验，需要兼容的本地 Codex 会话。
+在 Windows 上为 Codex 配置六角色协作、工程指南和项目级回归学习。解压后双击安装，启动新的 Codex 会话即可使用。**自动学习默认关闭，按项目开启。**
 
-**第一次使用，先读一份指南，再验证 Codex 能否识别主会话。** 本项目没有图形安装程序，不会自动创建代理、修改全局规则或启动后台服务。
+[下载 V2.1 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v2.1.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
 
-## 1. 下载与安装
+## 一、第一次安装
 
-只想看内容？直接打开 [代码审查](library/review.md)、[修复缺陷](library/bug.md)、[网页开发](library/web.md)、[自动测试](library/test.md)、[数据库迁移](library/db.md) 或 [Windows 维护](library/win.md)。
+准备 Windows、本地 Codex 和 [Python 3.11 或更高版本](https://www.python.org/downloads/windows/)。建议使用已验证的 Python 3.13。安装 Python 时确保 PowerShell 可以执行 `python --version` 或 `py -3 --version`。基础功能只用 Python 标准库，不需要管理员权限、Git、Node.js 或额外 API 密钥。
 
-要运行脚本，请使用 Windows PowerShell 和 [Python 3](https://www.python.org/downloads/windows/)。建议使用已验证的 Python 3.13。基础指南只依赖 Python 标准库，无需 pip、Node.js 或管理员权限。
+1. 下载上方 ZIP，右键选择“全部解压”。打开包含 `install.cmd` 的文件夹，**不要在压缩包内运行**。
+2. 双击 `install.cmd`。看到 `Installed Genesis Evolution 2.1` 和 `Core files verified` 说明核心安装成功。普通终端下的会话警告是预期结果。遇到 FAIL 请先看下方排查表。
+3. 在 Codex 中打开你的项目，**新建会话**。发送以下内容验证安装。
 
-在 PowerShell 中先运行 `python --version`。如果只有 `py -3` 可用，下面的 `python` 可替换为 `py -3`。选择一种下载方式即可。
+> 请在当前项目根目录执行 python -I -B "$HOME/.codex/genesis-v2/daily.py" guide lead review，报告 skill、role、version 和 guide 是否可读。不要修改文件。
 
-### 方式 A · Git 克隆（方便更新）
+预期返回 `review`、`lead` 和非空指南。新安装的基础指南版本可为 1，这是单份指南的版本号。若系统只有 Python 启动器，请把命令开头的 `python` 替换为 `py -3`，并告知 Codex 使用这个启动器。
 
-已安装 [Git for Windows](https://git-scm.com/download/win) 的用户可执行以下命令。
-
-```powershell
-$ge = Join-Path $HOME '.codex\genesis-v2'
-git clone https://github.com/heitai520-art/Genesis-Evolution.git "$ge"
-```
-
-### 方式 B · 下载 ZIP（无需 Git）
-
-[下载 main 分支 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/heads/main.zip)。手动解压时，将内层 `Genesis-Evolution-main` 文件夹改名为 `genesis-v2`，放到用户目录下的 `.codex` 中。也可以用下面的命令自动下载并解压。
+也可以在解压目录打开 PowerShell，执行以下命令。
 
 ```powershell
-$ge = Join-Path $HOME '.codex\genesis-v2'
-if (Test-Path -LiteralPath $ge) { throw '目标目录已存在，请先检查旧版本，避免覆盖本地数据。' }
-$tmp = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
-New-Item -ItemType Directory -Path $tmp -ErrorAction Stop | Out-Null
-Invoke-WebRequest -UseBasicParsing -Uri 'https://codeload.github.com/heitai520-art/Genesis-Evolution/zip/refs/heads/main' -OutFile "$tmp\main.zip" -ErrorAction Stop
-Expand-Archive -LiteralPath "$tmp\main.zip" -DestinationPath $tmp -ErrorAction Stop
-New-Item -ItemType Directory -Force -Path "$HOME\.codex" | Out-Null
-Move-Item -LiteralPath "$tmp\Genesis-Evolution-main" -Destination $ge -ErrorAction Stop
+.\install.cmd
 ```
 
-已有同名目录时，先核对内容并备份。不要把 ZIP 解压到旧安装上。以下示例假定 `daily.py` 就在 `genesis-v2` 下，没有多套一层目录。
+**安装会影响当前 Windows 用户的 Codex 会话。** 安装器把运行文件写入 `$HOME/.codex/genesis-v2`，把五份 TOML 写入 `$HOME/.codex/agents`，在全局 `$HOME/.codex/AGENTS.md` 追加带起止标记的规则。不会修改模型、审批策略、系统 PATH 或注册后台服务。参考 [Codex 自定义代理](https://developers.openai.com/codex/subagents) 和 [AGENTS.md 规则](https://developers.openai.com/codex/guides/agents-md)。
 
-## 2. 在普通 PowerShell 中检查安装
+## 二、如何使用六个角色
 
-每次新开终端都要重新设置 `$ge`。此步骤无需登录 Codex。
+主会话按任务需要分工，简单问题直接处理。专业角色继承当前模型和推理设置。实际并发数和可用能力受 Codex 环境限制。
 
-```powershell
-$ge = Join-Path $HOME '.codex\genesis-v2'
-Test-Path "$ge\daily.py"
-python -I -B "$ge\engineering.py" --help
-Get-Content -Encoding UTF8 "$ge\library\review.md"
-```
-
-依次看到 `True`、角色和技能参数列表、中文审查指南，说明脚本与文档已就位。这一步不验证 Codex 身份。普通终端缺少会话时，执行角色命令会返回 `{"available":false}`。
-
-## 3. 在 Codex 中首次使用
-
-用 Windows 本地 Codex 打开要处理的项目，启动主会话。**让 Codex 在该会话的项目根目录执行命令**，保持当前工作目录不变。工具装在用户目录，项目可以在其他位置。
-
-可以直接把下面这段话发给 Codex。
-
-> 请在当前项目根目录执行 `python -I -B "$HOME/.codex/genesis-v2/daily.py" guide lead review`。先告诉我返回的 skill、role 和 version，再按指南只读审查当前改动。如果不可用，请报告原因，不写学习记录。
-
-首次安装通常返回 `skill=review`、`role=lead`、`version=1` 和非空的 `guide`。这里的版本号属于单份指南。新项目的 `local_checks` 通常为空。
-
-| 想做什么 | 把命令末尾的 review 换成 |
+| 身份 | 负责什么 |
 | --- | --- |
-| 复现并修复缺陷 | `bug` |
-| 检查网页布局与交互 | `web` |
-| 审查代码改动 | `review` |
-| 设计自动化测试 | `test` |
-| 验证数据库迁移 | `db` |
-| 维护 Windows 环境 | `win` |
+| lead · 总指挥 | 由主会话承担，拆分任务、集成改动和核验结论 |
+| [researcher · 研究员](integrations/agents/researcher.toml) | 只读查证资料、版本和现状 |
+| [architect · 架构师](integrations/agents/architect.toml) | 分析模块契约、依赖和迁移风险 |
+| [implementer · 实现工程师](integrations/agents/implementer.toml) | 在分配范围内修改代码 |
+| [reviewer · 审查员](integrations/agents/reviewer.toml) | 独立检查权限、边界和回归 |
+| [tester · 测试工程师](integrations/agents/tester.toml) | 复测原用例与反例，核验候选经验 |
 
-`lead` 表示主会话。其余角色为 `researcher`、`architect`、`implementer`、`reviewer` 和 `tester`。角色名必须与 Codex 实际分配的身份一致。修改参数不能切换身份。只使用主会话指南无需配置子代理。
+可以这样发起任务：
 
-### 可选 · 让当前项目按需读取指南
+> 请让 researcher 定位重复提交的原因，由 implementer 在确认的范围内修复，再由 tester 独立复测。请汇报复现步骤和仍未覆盖的情况。
 
-首次验证成功后，可把下面的内容合并到目标项目的 `AGENTS.md`，保留原有规则。只想手动使用时跳过此步。
+只想学习方法时，直接阅读 [缺陷修复](library/bug.md)、[网页开发](library/web.md)、[代码审查](library/review.md)、[自动测试](library/test.md)、[数据库迁移](library/db.md) 和 [Windows 维护](library/win.md)。对应参数为 `bug`、`web`、`review`、`test`、`db`、`win`。
 
-```markdown
-在 Windows Codex 主会话中处理非简单工程任务时，从当前项目根目录执行
-python -I -B "$HOME/.codex/genesis-v2/daily.py" guide lead <类别>
-将 <类别> 替换为 bug、web、review、test、db 或 win 中最相关的一项。
-指南不可用时沿用原流程。仅加载指南，不自动记录、登记或共享经验。
-```
+## 三、按项目开启自动学习
 
-## 4. 可选功能与边界
+在已授权、非敏感的项目根目录新建 Codex 主会话，发送以下请求。
 
-### 查看项目经验
+> 请只为当前项目开启 Genesis Evolution 自动学习，执行 daily.py auto on，再检查 auto status。不要开启旧版钩子或跨项目共享。
 
-在已授权的非敏感项目中，让 Codex 主会话从项目根执行以下命令。首次查询可能在安装目录创建本地 SQLite 文件，需要写权限。
+也可以让 **Codex 主会话**在项目根执行这组 PowerShell 命令。普通终端没有有效会话身份，不能代替主会话。
 
 ```powershell
-python -I -B "$HOME/.codex/genesis-v2/daily.py" status
-python -I -B "$HOME/.codex/genesis-v2/vault.py" list
+$ge = "$HOME/.codex/genesis-v2/daily.py"
+python -I -B "$ge" auto on
+python -I -B "$ge" auto status
+python -I -B "$ge" status
 ```
 
-新项目通常显示 `paused=false`、空的 `pending` 与 `active` 列表。只读指南不会自动产生经验。日常回归流程要求主会话记录同一用例的真实失败与修复通过，再由独立的 `tester` 子会话核验。未配置该角色时，请停留在指南使用阶段。不要用模拟失败填充经验库。
+确认 `enabled` 为 true 且 `paused` 为 false。新项目的 `pending` 和 `active` 通常为空。
 
-### 高级模块
+自动学习由 Codex 按安装的协作规则调用脚本，没有常驻监听器。实际触发取决于会话是否加载规则、识别出可复现问题并成功调用脚本。可用 `status` 核对结果。
 
-- **批次日志**。仅在默认安装路径运行真实项目的 route.py，其他位置的副本不会执行同样的角色校验，只适合隔离测试。新下载的版本没有预建引擎数据库或已启用的技能。若仅想初始化空库并查看状态，可运行 `python -B "$HOME/.codex/genesis-v2/engine/evolve.py" status`。这里不要加 `-I`，脚本需导入同目录模块。`active=0` 表示没有启用版本。初始化不会登记项目，也不会让 `route.py lookup` 立即可用。
-- **网页评估**。阅读 web 指南无需浏览器依赖。运行 `training.cjs`、`holdout.cjs` 需要 Node.js、Google Chrome，并且脚本按固定路径加载 `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright`。单独在仓库安装 npm 包无法满足这个路径。
-- **本地存储**。技能库加密依赖 Windows DPAPI。不要提交或公开 `.daily/`、`.evolution/`、`.local/`、`engine/.local/`、日志或数据库。跨机器复制加密数据可能无法解密。
+1. 主会话遇到真实回归时记录类别、标签和失败状态。修复后，同一用例通过才生成候选。标签限隐私、边界、隔离、重复执行、回退、兼容性。
+2. 主会话把脱敏步骤和编号交给同项目的直属 tester。主会话不能自验。无法复测时保持待审，待审期从失败记录起算 24 小时。
+3. tester 独立确认后，后续同项目的 `guide` 可在 `local_checks` 中返回提示。已确认的回归信号有效期为 90 天。日常提示来自预设检查项，不保存测试原文，也不会训练模型或改写全局规则。
 
-## 5. 常见问题
-
-| 现象 | 排查方法 |
+| 让主会话执行的参数 | 效果 |
 | --- | --- |
-| 找不到脚本 | 检查 `Test-Path "$HOME/.codex/genesis-v2/daily.py"`，确认 ZIP 没有多套一层目录。 |
-| 帮助可用，指南返回 available=false | 确认命令由本地 Codex 主会话执行。脚本依赖 `CODEX_THREAD_ID` 和 `~/.codex/state_5.sqlite` 的 threads 表。版本或表结构不兼容时可以直接读 Markdown。不要伪造身份或修改会话数据库。 |
-| 指南可用，status 或 list 不可用 | 检查当前目录是否等于会话启动时的项目根目录，角色是否为 lead，安装目录是否可写。 |
-| 只有一份指南不可用 | 程序会校验指南原始字节的 SHA-256。编辑内容、编码或换行均可能影响校验，请对照同一版本的原文件。 |
-| route.py 返回 unavailable 或 not_registered | 分别检查引擎数据库和项目登记状态。未授权时不要登记或启用。 |
+| `auto status` | 检查当前项目的自动学习开关 |
+| `status` | 查看暂停状态、本会话待审项和本项目有效提示 |
+| `auto off` | 关闭自动记录并作废未完成的自动候选，保留已核准提示 |
+| `pause` / `resume` | 暂停或恢复项目学习。暂停会作废未完成记录，恢复后重新检查开关 |
+| `forget` | 清除本项目学习数据并暂停，无法通过 resume 找回。请仅在确认删除时使用 |
 
-## 6. 更新与停用
+自动学习开关只管理 V2.1 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
 
-Git 安装可先运行 `git -C "$HOME/.codex/genesis-v2" status --short` 检查修改，备份后用 `git -C "$HOME/.codex/genesis-v2" pull --ff-only` 更新。ZIP 安装建议先在新目录验证新版，再决定如何迁移数据。
+## 四、检测与排查
 
-要停止自动读取指南，移除自己添加到项目规则中的相关段落。卸载前先备份本地数据，确认没有其他项目引用该安装目录。无需删除整个 `.codex` 目录。
+安装后可在 PowerShell 重新运行检测。检测不打印凭据或会话编号。
+
+```powershell
+python -I -B "$HOME/.codex/genesis-v2/doctor.py"
+```
+
+| 现象 | 处理方式 |
+| --- | --- |
+| Python 版本过低 | 安装 Python 3.11+，重新打开终端，检查版本 |
+| Existing user file 或 Existing Genesis rules | 已有自定义文件或旧规则。请备份并对照下一节处理，安装器不会强制覆盖 |
+| AGENTS.override.md 或自定义 CODEX_HOME | 默认安装只支持标准用户目录。先检查实际生效的规则与路径，不要删除自己的配置来消除警告 |
+| available=false 或会话警告 | 在本地 Codex 新建会话，确认执行目录为会话根目录、角色正确。脚本依赖 CODEX_THREAD_ID 和本机 state_5.sqlite 的 threads 表，结构不兼容时可直接阅读指南。不要编辑会话库 |
+| 校验失败或 Locally modified file | 检查文件内容、编码与换行。保留改动副本，使用可信发布包核对原文件 |
+| Node.js、Playwright 或 Chrome 警告 | 仅影响可选网页评估。脚本从 `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright` 加载 Playwright，检测仅检查是否存在 |
+| 批次日志不可用 | 默认不登记或启用项目。高级用户可执行 `python -B "$HOME/.codex/genesis-v2/engine/evolve.py" status` 初始化空库。active=0 表示没有启用版本 |
+
+## 五、升级、卸载与数据保护
+
+- **V2.1 管理的安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。
+- **V2.0 手动安装**：先备份原工具目录、角色 TOML 和 AGENTS.md。若原目录是干净的 Git 克隆，可先检查 `git status`，再从该仓库执行 `git pull --ff-only` 并运行安装器。原地已有的相同文件仍归用户管理。自定义角色、旧规则或不同内容的旧文件需人工合并。不能确认差异时保留原配置，先在独立用户环境试装。
+- **隐私**：本地回归库包含项目和会话的带密钥摘要、分类、状态与时间。开放技能库依赖 Windows DPAPI。不要上传隐藏数据目录、数据库、会话记录或日志。卸载会保留本地数据，再安装后原有项目开关也可能恢复，需要时先执行 `auto off`。
+
+在原解压目录运行以下命令卸载。安装器仅移除清单中未被修改的托管文件和规则块。卸载后请新建 Codex 会话。
+
+```powershell
+python -I -B .\setup_ge.py --uninstall
+```
+
+## 六、开发者验证
+
+在仓库根目录运行隔离测试。测试使用临时用户目录、合成会话与临时数据库。
+
+```powershell
+python -I -B -m unittest discover -s tests -v
+```
+
+V2.1 在 Windows、Python 3.13.17 下通过 23 项测试。另用 Codex CLI 0.177.4 的 `debug prompt-input` 验证主规则和五份角色描述进入上下文。未覆盖所有 Codex 版本、全新实体电脑或真实模型对每次回归的自动识别。

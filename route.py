@@ -27,11 +27,7 @@ def guard(ok, code):
 
 
 def enforce_role(args):
-    # The installed adapter verifies the local Codex thread. Portable copies
-    # have independent empty registries and are for fixture tests only.
     home=Path.home()/".codex"
-    if ROOT != home/"genesis-v2":
-        return
     uri=(home/"state_5.sqlite").as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
         row=db.execute("SELECT agent_path,agent_role FROM threads WHERE id=?",

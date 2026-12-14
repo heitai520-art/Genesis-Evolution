@@ -83,8 +83,11 @@ def location():
 
 def init(db):
     db.executescript("""
+    PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS meta(secret BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS projects(project TEXT PRIMARY KEY,paused INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS auto_feedback(project TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS auto_signals(id INTEGER PRIMARY KEY REFERENCES signals(id) ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS signals(
       id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, owner TEXT,
       skill TEXT, tag TEXT, state TEXT, stamp INTEGER);
@@ -125,6 +128,20 @@ def act(db,args,who,now):
                   (state IN ('failed','pending','void') AND stamp<=?)""",(now-VALID,now-TTL))
     key,thread=keys(db,project,owner)
     action=args[0]
+    automatic=action=="auto"
+    if action=="forget" or args==["auto","off"]:
+        db.execute("DELETE FROM auto_feedback WHERE project=?",(key,))
+        db.execute("""UPDATE signals SET state='void' WHERE project=? AND state IN ('failed','pending')
+                      AND id IN (SELECT id FROM auto_signals)""",(key,))
+    if automatic:
+        if args[1]=="on":
+            need(not paused(db,key))
+            db.execute("INSERT OR IGNORE INTO auto_feedback VALUES(?)",(key,))
+        enabled=bool(db.execute("SELECT 1 FROM auto_feedback WHERE project=?",(key,)).fetchone())
+        if len(args)==2:
+            return dict(enabled=enabled and not paused(db,key),paused=paused(db,key))
+        need(enabled)
+        action="observe"
     if action=="status":
         pending=[dict(id=i,skill=k,tag=t) for i,k,t in db.execute(
             """SELECT id,skill,tag FROM signals WHERE project=? AND owner=?
@@ -162,6 +179,9 @@ def act(db,args,who,now):
         _,skill,t,result=args
         row=db.execute("""SELECT id,state FROM signals WHERE project=? AND owner=?
             AND skill=? AND tag=? AND state IN ('failed','pending')""",(key,thread,skill,t)).fetchone()
+        if row:
+            marked=db.execute("SELECT 1 FROM auto_signals WHERE id=?",(row[0],)).fetchone()
+            need(bool(marked)==automatic)
         if result=="fail":
             # Never recommend an unresolved rule or accept a stale parallel review.
             db.execute("""UPDATE signals SET state='suspended' WHERE project=? AND skill=?
@@ -175,6 +195,8 @@ def act(db,args,who,now):
             if not row:
                 db.execute("INSERT INTO signals(id,project,owner,skill,tag,state,stamp) VALUES(?,?,?,?,?,'failed',?)",
                            (secrets.randbits(52)+1,key,thread,skill,t,now))
+                if automatic:
+                    db.execute("INSERT INTO auto_signals VALUES(last_insert_rowid())")
             return dict(state="failed")
         need(row)
         db.execute("UPDATE signals SET state='pending' WHERE id=?",(row[0],))
@@ -199,7 +221,8 @@ def validate(args):
              len(args)==3 and args[0]=="guide" and args[1] in ROLES and args[2] in FOCUS or
              len(args)==3 and args[0]=="verify" and args[1].isascii() and args[1].isdigit()
              and 0<len(args[1])<=18 and args[2] in ("accept","reject") or
-             len(args)==4 and args[0]=="observe" and args[1] in FOCUS and
+             len(args)==2 and args[0]=="auto" and args[1] in ("on","off","status") or
+             len(args)==4 and args[0] in ("auto","observe") and args[1] in FOCUS and
              args[2] in CHECK and args[3] in ("fail","pass"))
     need(allowed)
 

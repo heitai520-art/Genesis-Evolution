@@ -158,11 +158,10 @@ def handle(db,x,key,owner,now):
     db.execute("DELETE FROM auto_turns WHERE stamp<?",(now-86400,))
     row=db.execute("SELECT trace,outcome FROM auto_turns WHERE project=? AND turn=?",(key,turn)).fetchone()
     if row and row[1]:return
-    advice=""
-    if db.execute("SELECT 1 FROM sqlite_master WHERE name='cycles' AND type='table'").fetchone():
-        import lifecycle
-        skip,advice=lifecycle.finish(db,key,owner,x,now)
-        if skip:return
+    # No collection or review without a matching, eligible UserPromptSubmit.
+    import lifecycle
+    skip,advice=lifecycle.finish(db,key,owner,x,now)
+    if skip:return
     wide=opened(db,key) and x["hook_event_name"]=="Stop"
     if wide and x.get("stop_hook_active") is not False:return
     if not row and x["hook_event_name"]=="Stop":

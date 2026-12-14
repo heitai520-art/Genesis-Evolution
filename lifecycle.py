@@ -22,7 +22,9 @@ def reset(db,key,disable=False):
     if data:
         data["turns"].clear()
         data["tickets"].clear()
-        if disable:data["enabled"]=False
+        if disable:
+            data["enabled"]=False
+            data["autonomous"]=False
         save(db,key,data)
 
 def expire(data,now):
@@ -113,10 +115,10 @@ def submit(db,key,owner,data,x,now):
 
 def finish(db,key,owner,x,now):
     data=load(db,key)
-    if not data or not data["enabled"]:return False,""
+    if not data or not data["enabled"]:return True,""
     expire(data,now)
     turn=turn_key(db,owner,x["turn_id"])
-    if data["turns"].get(turn,{}).get("skip",True):return True,""
+    if data["turns"].get(turn,{}).get("skip") is not False:return True,""
     if x["hook_event_name"]!="Stop":return False,""
     if x.get("stop_hook_active") is not False or not isinstance(x.get("last_assistant_message"),str) or not x["last_assistant_message"].strip():
         return True,""
@@ -197,6 +199,8 @@ def main(args):
             need(enabled)
             db.execute("CREATE TABLE IF NOT EXISTS cycles(project TEXT PRIMARY KEY,sealed BLOB NOT NULL)")
             data=data or dict(turns={},tickets={},counts={})
+            # Old installations may retain the flag after turning the hook off.
+            if not data.get("enabled"):data["autonomous"]=False
             data["enabled"]=True
             save(db,key,data)
             return dict(enabled=True)
@@ -217,8 +221,9 @@ def main(args):
                 data["tickets"].clear()
                 data["turns"].clear()
                 data["auto"]=args==["auto"]
+                data["autonomous"]=False
                 save(db,key,data)
-            return dict(auto=data["auto"])
+            return dict(auto=bool(data.get("auto")))
         if args[0]=="report":
             import trends
             need(enabled and data and len(args)==2 and args[1].isdigit())

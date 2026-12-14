@@ -9,3 +9,6 @@ __pycache__/
 *.pyc
 *.pem
 *.key
+.ge-install.json
+.ge-install.lock
+node_modules/
