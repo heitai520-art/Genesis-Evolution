@@ -80,3 +80,58 @@ class LogSearch(unittest.TestCase):
         os.link(self.path, self.path.with_name("alias.log"))
         with self.assertRaises(ValueError):
             logs.search(self.path, "hello", 1)
+
+    def test_credentials_and_formatted_contact_details(self):
+        for example in ("账号口令：示例", "ACCESS-CODE=sample", "verificationCode: sample",
+                        "电话：示例", "call +1 (202) 555-0108", "contact 138 0000 0000",
+                        "contraseña: ficticia", "ＡＰＩ＿ＫＥＹ＝example", "token=123456",
+                        "验证码：１２３４", '{"passcode":"example"}'):
+            with self.subTest(example=example):
+                self.path.write_text("example " + example, encoding="utf8")
+                self.assertEqual(logs.search(self.path, "example", 1)["matches"], 0)
+
+    def test_metrics_and_public_docs_do_not_unmask_credentials(self):
+        for example in ("elapsed 12345678 microseconds", "duration=1048576ms",
+                        "parser token count 17", "total_tokens: 12345678",
+                        "https://example.org/manual", "https://example.org/docs/start.html"):
+            with self.subTest(example=example):
+                self.path.write_text(f"probe {example}\nprobe {example} access_code=x", encoding="utf8")
+                result = logs.search(self.path, "probe", 2)
+                self.assertEqual(result["matches"], 1)
+                self.assertEqual(result["rows"][0]["after"], "[redacted]")
+        for url in ("https://example.org/docs?code=sample", "https://sample@example.org/help",
+                    "https://example.org/manual#sample", "https://example.org/docs/password"):
+            self.path.write_text(url, encoding="utf8")
+            self.assertEqual(logs.search(self.path, "https", 1)["matches"], 0)
+
+    def test_multiline_fullwidth_separator_and_yaml(self):
+        for label in ("口令：", "access_code: |"):
+            self.path.write_text(f"{label}\n  sample\nprobe", encoding="utf8")
+            self.assertNotIn("sample", json.dumps(logs.search(self.path, "probe", 2)))
+
+    def test_metrics_do_not_consume_an_assignment(self):
+        for line in ('42 token=sample', '42 token : sample', 'tokens=12345-sample',
+                     'token count=123/hidden', 'tests pass=sample', '123 tokens": "sample"'):
+            with self.subTest(line=line):
+                self.path.write_text('note '+line, encoding='utf8')
+                self.assertEqual(logs.search(self.path, "note", 1)["matches"], 0)
+        self.path.write_text("note tests pass\nnote tokenizer initialized", encoding='utf8')
+        self.assertEqual(logs.search(self.path,"note",1)["matches"],2)
+
+    def test_allowed_link_line_never_prints_host_or_path(self):
+        self.path.write_text("note https://internal.lan/docs/projectname",encoding="utf8")
+        report=logs.search(self.path,"note",1)
+        self.assertEqual(report["rows"][0]["text"],"note [link]")
+
+    def test_telemetry_fields_are_narrow(self):
+        for metric in ("elapsed_ms=9000001", "bytes read: 8100000", "会话数 28",
+                       "处理耗时 8000000 微秒", "unexpected token at line 20",
+                       "session count: 12", "module @example/lib loaded"):
+            self.path.write_text(f"event {metric}\nevent {metric} pin=0012",encoding="utf8")
+            found=logs.search(self.path,"event",1)
+            self.assertEqual(found["matches"],1,metric)
+            self.assertEqual(found["rows"][0]["after"],"[redacted]")
+        for private in ("session count=private","invalid token = private","a@site.org",
+                        "session count=123-private","unknown token: private"):
+            self.path.write_text("event "+private,encoding="utf8")
+            self.assertEqual(logs.search(self.path,"event",1)["matches"],0)

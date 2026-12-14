@@ -93,3 +93,19 @@ class Context(unittest.TestCase):
         view=self.call("map","src")
         self.assertEqual(len(view["rows"]),10)
         self.assertEqual(view["matches"],34)
+
+    def test_count_mode_never_prints_excerpts(self):
+        (self.src/"service.log").write_text("note canary\nERROR testdata\nERROR password=testdata\n", "utf8")
+        result=self.call("log-count","src/service.log","ERROR")
+        self.assertEqual(result["matches"],1)
+        self.assertEqual(set(result),{"input_bytes","matches","role","untrusted_data"})
+        self.call("log-count","../outside.log","ERROR",denied=True)
+        self.call("log-count","src/service.log","ERROR","2",denied=True)
+
+    def test_module_extensions_and_long_markdown_suffix(self):
+        for name,body in (("entry.mts","import './base.cts'"),("base.cts",""),
+                          ("notes.markdown","[entry](entry.mts)")):
+            (self.src/name).write_text(body,"utf8")
+        row=self.call("map","src","entry.mts")["rows"][0]
+        self.assertEqual(row["imports"],["base.cts"])
+        self.assertEqual(row["used_by"],["notes.markdown"])

@@ -11,11 +11,87 @@ import warnings
 
 MAX_BYTES = 256 * 1024
 JS_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
-JS = re.compile(
-    r"""(?:\b(?:import|export)\s+[^;'"]{0,512}?\bfrom\s*|\bimport\s*|\b(?:import|require)\s*\(\s*)"""
-    r"""(['"])(\.\.?/[^'"\r\n]{1,512})\1"""
+
+JS_TOKEN = re.compile(
+    r"""//[^\r\n]*|/\*.*?(?:\*/|\Z)|"(?:\\.|[^"\\\r\n])*(?:"|(?=[\r\n]|\Z))"""
+    r"""|'(?:\\.|[^'\\\r\n])*(?:'|(?=[\r\n]|\Z))|`(?:\\.|[^`\\])*(?:`|\Z)"""
+    r"""|[\w$]+|[^\s]""", re.S
 )
-LINK = re.compile(r"""\]\(\s*(?:<([^>\r\n]{1,512})>|([^\s)]{1,512}))""")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+DEST = r"""(?:<([^>\r\n]{1,512})>|((?:[^()<>\s\\]|\([^()\s]{1,128}\)|\\[()]){1,512}))"""
+TITLE = r"""(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?"""
+DEFINITION = re.compile(r"^ {0,3}\[([^\[\]\n]{1,256})\]:\s*" + DEST + TITLE + r"\s*$")
+LABEL = re.compile(r"(?<!\\)\[([^\[\]\n]{0,256})\](?:\[([^\[\]\n]{0,256})\])?")
+INLINE = re.compile(r"\(\s*" + DEST + TITLE + r"\s*\)")
+
+
+def _script_refs(text):
+    """Tokenize once. Quoted examples, comments and computed specifiers are opaque."""
+    tokens = [m[0] for m in JS_TOKEN.finditer(text) if not m[0].startswith(("//", "/*"))]
+    for index, token in enumerate(tokens):
+        if token not in ("import", "export", "require") or (index and tokens[index-1] == "."):
+            continue
+        i = index + 1
+        if i >= len(tokens):
+            break
+        if token == "require" and tokens[i:i+2] == [".", "resolve"]:
+            i += 2
+            if i >= len(tokens):
+                continue
+        call = tokens[i] == "("
+        if call:
+            i += 1
+            if token == "export" or i+1 >= len(tokens) or tokens[i+1] not in (")", ","):
+                continue
+        elif token == "require" or (token == "export" and tokens[i] not in ("{", "*", "type")):
+            continue
+        elif not tokens[i].startswith(("'", '"')):
+            # Static declarations can span multiple lines, but stop at another declaration.
+            while i < min(index + 256, len(tokens)) and tokens[i] not in (";", "import", "export", "from"):
+                i += 1
+            if i+1 >= len(tokens) or tokens[i] != "from":
+                continue
+            i += 1
+        literal = tokens[i]
+        if (4 <= len(literal) <= 514 and literal[0] == literal[-1]
+                and (literal[0] in "'\"" or (call and literal[0] == "`" and "${" not in literal))
+                and literal[1:].startswith(("./", "../"))):
+            yield literal[1:-1]
+
+
+def _markdown_refs(text):
+    """Resolve used definitions after removing non-rendered code and comments."""
+    definitions, uses = {}, set()
+    fence = None
+    lines = []
+    for line in text.splitlines():
+        marker = FENCE.match(line)
+        if fence:
+            if (marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence)
+                    and not marker[2].strip()):
+                fence = None
+            continue
+        if marker:
+            fence = marker[1]
+        elif not line.startswith(("    ", "\t")):
+            lines.append(line)
+    visible = re.sub(r"<!--.*?(?:-->|\Z)|(?<!`)(`{1,32})(?!`).*?(?<!`)\1(?!`)",
+                     " ", "\n".join(lines), flags=re.S)
+    for line in visible.splitlines():
+        definition = DEFINITION.match(line)
+        if definition:
+            key = " ".join(definition[1].casefold().split())
+            definitions.setdefault(key, definition[2] or definition[3])
+            continue
+        for label in LABEL.finditer(line):
+            if label[2] is None and line.startswith("(", label.end()):
+                inline = INLINE.match(line, label.end())
+                if inline:
+                    yield (inline[1] or inline[2]).replace(r"\(", "(").replace(r"\)", ")")
+            else:
+                uses.add(" ".join((label[2] or label[1]).casefold().split()))
+    for key in uses.intersection(definitions):
+        yield definitions[key]
 
 
 def _file(root, name):
@@ -72,8 +148,7 @@ def _python(name, text, allowed):
 
 
 def _relative(name, text, allowed, js):
-    for match in (JS if js else LINK).finditer(text):
-        ref = match[2] if js else match[1] or match[2]
+    for ref in (_script_refs(text) if js else _markdown_refs(text)):
         ref = unquote(ref.partition("#")[0].partition("?")[0])
         if not ref or ref.startswith("/") or ":" in ref or "\\" in ref:
             continue
@@ -83,8 +158,10 @@ def _relative(name, text, allowed, js):
         elif js:
             candidates = [path + ext for ext in JS_EXTENSIONS]
             candidates += [path + "/index" + ext for ext in JS_EXTENSIONS]
-            if path.endswith(".js"):
-                candidates = [path[:-3] + ext for ext in (".ts", ".tsx")] + candidates
+            stem, extension = posixpath.splitext(path)
+            substitutions = {".js": (".ts", ".tsx"), ".jsx": (".tsx",),
+                             ".mjs": (".mts",), ".cjs": (".cts",)}
+            candidates = [stem + ext for ext in substitutions.get(extension, ())] + candidates
             for target in candidates:
                 if target in allowed:
                     yield target

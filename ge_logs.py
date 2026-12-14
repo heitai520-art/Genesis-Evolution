@@ -3,26 +3,92 @@ import os
 from pathlib import Path
 import re
 import stat
+import unicodedata
 
 
 MAX_BYTES = 16 * 1024 * 1024
 MAX_LINE = 64 * 1024
 MAX_ROWS = 20
-_RISK = re.compile(
-    r"pass(?:word|wd|phrase)|pwd\b|auth(?:orization)?\b|cookie|session|secret|token|credential"
-    r"|(?:api|access|private|ssh|client|signing)[ _-]?key|bearer\b|basic\s+[a-z0-9+/=]{8,}"
-    r"|(?:pass|pin|passwd|otp)\b|key[\"']?\s*[:=]|https?://|@|[a-z]:[\\/]|[/\\](?:users|home|root)[/\\]"
-    r"|sk-|gh[pousr]_|github_pat_|akia[0-9a-z]{16}|[a-z0-9_+/=-]{28,}"
-    r"|\b(?:\d{1,3}\.){3}\d{1,3}\b|\d{7}|密码|密钥|令牌|凭据|手机|邮箱",
+# Exempt only *numeric* telemetry from broad token and digit checks. Never
+# allow a metric on a line to suppress inspection of the rest of that line.
+_METRIC = re.compile(
+    r"\b(?:(?:input|output|prompt|completion|total)[ _-])?"
+    r"(?:tokens|tokens?[ _-](?:count|usage|limit|budget|used|remaining))"
+    r"""["']?\s*(?:[:=]\s*)?\d{1,12}(?=$|[\s,;}\]])"""
+    r"|\b(?:elapsed|duration|latency|took|timeout)\s*(?:[:=]\s*)?\d{1,12}(?:\.\d{1,6})?"
+    r"\s*(?:[munμ]?s|(?:milli|micro|nano)?seconds?)\b"
+    r"""|\b\d{1,12}\s+tokens?\b(?!["']?\s*[:=])"""
+    r"""|\b(?:tests?|checks?|assertions?)\s+pass\b(?!["']?\s*[:=])"""
+    r"""|\btoken(?:izer|ization| bucket)\b(?!["']?\s*[:=])""", re.IGNORECASE,
+)
+# Metric units and counters must form a complete field. These exceptions
+# affect classification only, never skip a second sensitive field on the line.
+_COUNTER = re.compile(
+    r"(?:\b(?:elapsed|latency|duration|time|timeout)[_-](?:ms|us|ns|seconds|millis)"
+    r"|\b(?:bytes|records|rows|items|files|sessions?)[ _-](?:read|written|processed|count|total)"
+    r"|\b(?:read|written|total|transferred|received|sent|processed)[ _-](?:bytes|records|rows|items|files)"
+    r"|\b(?:size|length)[ _-](?:bytes|kb|mb)"
+    r"|(?:用时|耗时|时长|延迟|大小|字节数|处理行数|记录数|请求数|会话数)"
+    r")"
+    r"""["']?\s*(?:[:=]\s*)?\d{1,15}(?:\.\d{1,6})?"""
+    r"(?:\s*(?:毫秒|微秒|纳秒|秒|字节|[kmgt]?i?b|[munμ]?s|bytes?))?(?=$|[\s,;}\]，。])",
+    re.IGNORECASE,
+)
+_PACKAGE = re.compile(r"(?<![\w.])@[a-z0-9_-]{1,40}/[a-z0-9._-]{1,80}(?=$|\s)", re.I)
+
+
+_PARSER = re.compile(
+    r"\b(?:unexpected|invalid|unknown|missing|unrecognized)\s+token\b(?=\s+(?:at|in|on|near)\s+(?:line|column|position)\b)",
     re.IGNORECASE,
 )
 
 
+# Only relax the scheme check on common public documentation paths.
+# Retain all other checks on the host, path, and surrounding text.
+_DOC_URL = re.compile(
+    r"\bhttps?://(?=(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}/"
+    r"(?:docs?|guide|manual|reference|help|documentation|tutorial|readme)"
+    r"(?:/[a-z0-9._-]{1,48}){0,8}/?(?:\s|$))", re.IGNORECASE,
+)
+_RISK = re.compile(
+    r"pass(?:word|wd|phrase)|pwd\b|auth(?:orization)?\b|cookie|session|secret|token|credential"
+    r"|(?:api|access|private|ssh|client|signing)[ _-]?key|bearer\b|basic\s+[a-z0-9+/=]{8,}"
+    r"|(?:pass|pin|passwd|otp)\b|key[\"']?\s*[:=]|https?://|@|[a-z]:[\\/]|[/\\](?:users|home|root)[/\\]"
+    r"|(?:access|auth|recovery|security|verification|login|one[ _-]?time|backup)[ _-]?code"
+    r"|(?:phone|mobile|tel|email|e-mail|ssn|passcode|cvv|totp|mfa|2fa|jwt|proxy)[ _-]?(?:number|no|id)?[\"']?\s*[:=]"
+    r"|(?<!\d)(?:\+?\d{1,3}[ .-]?)?\(?\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{4}(?!\d)"
+    r"|(?:\d{4}[ -]){3}\d{4}|-----BEGIN\b"
+    r"|sk-|gh[pousr]_|github_pat_|akia[0-9a-z]{16}|[a-z0-9_+/=-]{28,}"
+    r"|\b(?:\d{1,3}\.){3}\d{1,3}\b|\d{7}|密码|密钥|令牌|凭据|手机|邮箱"
+    r"|口令|密碼|密鑰|验证码|驗證碼|校验码|授权码|访问码|动态码|安全码|通行码|暗号"
+    r"|私钥|秘钥|身份证|银行卡|电话|電話|手機|郵箱|电子邮件|護照|护照"
+    r"|contraseña|senha\b|mot de passe|passwort|пароль|パスワード|비밀번호",
+    re.IGNORECASE,
+)
+
+
+def _sensitive(line):
+    if any(not c.isprintable() and c != "\t" for c in line):
+        return True
+    probe = unicodedata.normalize("NFKC", line)
+    if "://" in probe:
+        probe = re.sub(r"\bhttps?://(?=docs\.(?:[a-z0-9-]{1,63}\.){1,6}[a-z]{2,24}/[a-z0-9._/-]{1,200}(?:\s|$))",
+                       " ", probe, flags=re.IGNORECASE)
+        probe = _DOC_URL.sub(" ", probe)
+    probe = _METRIC.sub(" ", probe)
+    probe = _COUNTER.sub(" ", probe)
+    probe = _PARSER.sub(" ", probe)
+    if "@" in probe:
+        probe = _PACKAGE.sub(" ", probe)
+    return bool(_RISK.search(probe))
+
+
 def _excerpt(line):
-    # Redact the whole line before clipping. A matching prefix or suffix alone
-    # can hide the marker that identifies a secret in the middle.
-    if _RISK.search(line) or any(not c.isprintable() and c != "\t" for c in line):
-        return "[redacted]"
+    # The caller has already inspected the complete line before clipping.
+    # A documentation-shaped URL can still identify an internal host or project.
+    normalized = unicodedata.normalize("NFKC", line)
+    if "://" in normalized:
+        line = re.sub(r"https?://\S+", "[link]", normalized, flags=re.IGNORECASE)
     text = " ".join(line.split())
     return text[:120] + ("…" if len(text) > 120 else "")
 
@@ -65,10 +131,9 @@ def search(path: Path, query: str, limit: int) -> dict:
                 raise ValueError("unsupported_log") from None
             if "-----BEGIN" in line:
                 in_key = True
-            marker = bool(_RISK.search(line))
-            hidden = in_key or continuation or marker or any(
-                not c.isprintable() and c != "\t" for c in line)
-            continuation = ((marker and line.rstrip().endswith((":", "="))) or
+            marker = _sensitive(line)
+            hidden = in_key or continuation or marker
+            continuation = ((marker and line.rstrip().endswith((":", "=", "：", "＝", ": |", ": >"))) or
                             (continuation and (not line.strip() or line[0].isspace())))
             safe = "[redacted]" if hidden else line
             hit = not hidden and needle in line.casefold()

@@ -66,3 +66,46 @@ class GraphTests(unittest.TestCase):
         (self.root / "a.py").write_bytes(b"import link")
         names = ["a.py", "link.py", "../outside.py", str(external), "a.py:stream", "missing.py"]
         self.assertEqual(ge_graph.build(self.root, names), {"a.py": []})
+
+    def test_skip_comments_and_examples(self):
+        text = """// import './a'
+        /* require('./a') */
+        const url = 'https://host'; const sample = "import './a'";
+        const message = `require('./a')`;
+        obj.require('./a'); import('./a' + id);
+        import /* chunk */ ('./b');
+        export { item } /* note */ from './c.js';
+        """
+        graph = self.build({"index.ts": text, "a.js": "", "b/index.ts": "", "c.ts": ""})
+        self.assertEqual(graph["index.ts"], ["b/index.ts", "c.ts"])
+
+    def test_literal_dynamic_import(self):
+        graph = self.build({"ui.ts": "import(`./box`); import('./draw.jsx?raw'); import(`./${id}`)",
+                            "box.ts": "", "draw.tsx": "", "${id}.js": ""})
+        self.assertEqual(graph["ui.ts"], ["box.ts", "draw.tsx"])
+
+    def test_markdown_references(self):
+        text = """[See][Intro] [details][] [end]
+[intro]: <dir/a file.md> "example"
+[Details]: b.md#top
+[END]: end.md
+[unused]: no.md
+"""
+        graph = self.build({"a.md": text, "dir/a file.md": "", "b.md": "", "end.md": "", "no.md": ""})
+        self.assertEqual(graph["a.md"], ["b.md", "dir/a file.md", "end.md"])
+
+    def test_markdown_code_blocks_and_hidden_links(self):
+        text = """`[a](a.md)` and ``[a](a.md)``
+~~~text
+[b](a.md)
+~~~
+```md
+[c](a.md)
+```
+    [indented](a.md)
+<!-- [hidden](a.md) -->
+\\[escaped](a.md)
+[real](file(v2).md 'notes')
+"""
+        graph = self.build({"doc.md": text, "a.md": "", "file(v2).md": ""})
+        self.assertEqual(graph["doc.md"], ["file(v2).md"])

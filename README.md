@@ -1,12 +1,33 @@
-# Genesis Evolution V3.1
+# Genesis Evolution V3.2
 
 Developed with assistance from [OpenAI Codex](https://openai.com/codex/) · 由 [OpenAI Codex](https://openai.com/codex/) 协助开发
 
-[English](#english) · [简体中文](#中文) · [Download V3.1 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.1.0.zip) · [MIT](LICENSE)
+[English](#english) · [简体中文](#中文) · [Download V3.2 for Windows](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.2.0.zip) · [MIT](LICENSE)
 
 ## English
 
 Genesis Evolution adds six engineering roles, task guides and project-specific regression checks to Codex on Windows. **Automatic learning starts off.** Each project has its own switch. Choose English or Simplified Chinese at installation. Both languages include the installer, diagnostics, six engineering guides, all six role instructions and the built-in regression hints.
+
+### V3.2 — safer log search and more precise project maps
+
+For a first look at an authorized, non-sensitive log, use `python -I -B "$ctx" log-count logs/build.log ERROR`. Set `$ctx` as in the project map examples below. The response contains the number of matching **visible lines**, input size, role and trust flag. It contains no excerpts, neighboring lines, paths or query text. Zero matches can mean relevant lines were hidden.
+
+**Log filtering.** The scanner normalizes full-width forms for matching, checks multilingual credential fields, verification codes and formatted phone numbers, and screens adjacent lines. A numeric metric or parser message no longer automatically hides the whole line. Other fields on the same line are still checked. Recognized documentation links become `[link]` in excerpts. Filtering is heuristic. Never submit private logs or use a secret as the query.
+
+**Dependencies.** JS/TS analysis skips common comments, strings and computed imports. It recognizes literal dynamic imports, `require.resolve` and common TypeScript extension substitutions. Markdown links include used reference definitions and exclude common fenced and inline code examples. The map also scans `.mts`, `.cts` and `.markdown`. Regex literals, nested templates, nonstandard module resolution and complex Markdown can still mislead the scanner.
+
+#### V3.1 and V3.2 on independent synthetic examples
+
+Each task used 20 positive and 20 negative examples outside the repository. An incorrect block or invented edge is a false positive. A missed sensitive line or dependency is a false negative. Each rate uses its own 20-example denominator.
+
+| Task | Version | Accuracy | False positives | False negatives | Time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Log filtering | 3.1 | 42.5% | 15/20 | 8/20 | 285.959 ms |
+| Log filtering | 3.2 | 82.5% | 7/20 | 0/20 | 32.442 ms |
+| Dependencies | 3.1 | 52.5% | 11/20 | 8/20 | 423.359 ms |
+| Dependencies | 3.2 | 100% | 0/20 | 0/20 | 64.578 ms |
+
+An earlier log set informed tuning and was replaced with a fresh set for this table. The dependency set remained separate from development. The older 40 regression examples all passed and are excluded here. Times are single Windows runs including file reads, excluding fixture creation. Caching and machine load vary. Seven benign lines were still hidden, including public URLs and some counters. Zero observed misses in 20 examples cannot guarantee safe disclosure.
 
 ### V3.1 — two regressions with the same tag
 
@@ -26,7 +47,7 @@ The legacy no-case syntax remains single-flight per tag, skill and session. Earl
 
 **Environment check.** Default diagnosis tests Python commands and discovers packages. In a trusted environment run `python -I -B "$PWD/.codex/genesis-v2/doctor.py" --deep` to load Playwright, launch a browser, check a local page and close it. Optionally set `$env:GE_BROWSER_PATH` to the absolute path of a trusted Chrome or Chromium executable. An invalid explicit path fails without fallback. `GE_PLAYWRIGHT_PATH` selects the package separately.
 
-**External synthetic checks.** These new fixtures were kept outside the repository. Each set was balanced. Times are single Windows runs, summed over calls. Review times include CLI startup. Other measurements include file reads. They exclude fixture creation.
+**Historical V3.1 results.** These new fixtures were kept outside the repository. Each set was balanced. Times are single Windows runs, summed over calls. Review times include CLI startup. Other measurements include file reads. They exclude fixture creation.
 
 | Check | Cases | Accuracy | False positives | False negatives | Time |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -75,6 +96,7 @@ Use Standard or Advanced in a local Codex session at the project root. For a glo
 $ctx = "$PWD/.codex/genesis-v2/context_ge.py"
 python -I -B "$ctx" map .
 python -I -B "$ctx" map src util.py
+python -I -B "$ctx" log-count logs/build.log ERROR
 python -I -B "$ctx" log logs/build.log ERROR 6
 ```
 
@@ -181,7 +203,7 @@ Check for `enabled=true` and `paused=false`. A new project usually has empty `pe
 | `pause` / `resume` | Pause or resume project learning. Pausing invalidates unfinished records. Check the switch again after resuming |
 | `forget` | Erase this project's learning records and pause. Use only if you intend to delete them. Resuming cannot restore them |
 
-The switch covers the V3.1 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
+The switch covers the V3.2 `auto` workflow. Legacy `observe` calls, the separate skill vault and independently configured hooks have their own controls. Avoid running overlapping collectors.
 
 ### Manage individual checks and measure results
 
@@ -231,7 +253,7 @@ Source map for contributors — [learning](learning/), [legacy hooks](legacy/), 
 
 ### 5. Update or uninstall
 
-- **Managed V2.1–V3.0 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
+- **Managed V2.1–V3.1 installation:** Extract the new release separately and rerun the installer. It checks the manifest and avoids duplicate rules. It attempts rollback on ordinary write failures. Inspect files after a power loss or concurrent edit. Choose **Global** to upgrade an existing user install in place. Choose Advanced to keep access to older tools. Installing into a project creates separate data and does not migrate global history.
 - **Manual or customized installation:** Back up the runtime, role TOMLs and AGENTS.md. For a clean Git clone, inspect `git status`, run `git pull --ff-only` and launch the installer. Identical pre-existing files remain yours. Merge custom roles and old rules manually. Try a separate Windows account first if unsure.
 - **Privacy:** The local regression database holds keyed project and session digests, categories, states and timestamps. The skill vault uses Windows DPAPI. Keep hidden data folders, databases, logs and session records private. Uninstall preserves local data, so a previously enabled switch may return after reinstalling. Use `auto off` first if needed.
 
@@ -249,7 +271,7 @@ Run the [isolated tests](tests/) from the repository root. They use temporary di
 python -I -B -m unittest discover -s tests -v
 ```
 
-V3.1 passed 110 tests on Windows with Python 3.13.17. Additional checks covered both menus, V3.0 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
+V3.2 passed 122 tests on Windows with Python 3.13.17. Additional checks covered both menus, V3.1 upgrade, scoped role loading in Codex CLI 0.177.4 and eight browser examples. A clean PC and other Codex versions remain unverified. Windows DPAPI and the Windows installer limit portability. macOS and Linux are unsupported.
 
 ---
 
@@ -257,7 +279,28 @@ V3.1 passed 110 tests on Windows with Python 3.13.17. Additional checks covered 
 
 在 Windows 上为 Codex 配置六角色协作、工程指南和项目级回归学习。安装时可选简体中文或英文。安装器、环境诊断、六类工程指南、六角色指令和内置回归提示会使用所选语言。**自动学习默认关闭，按项目开启。**
 
-[下载 V3.1 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.1.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
+[下载 V3.2 ZIP](https://github.com/heitai520-art/Genesis-Evolution/archive/refs/tags/v3.2.0.zip) · [查看安装脚本](setup_ge.py) · [查看协作规则](integrations/rules.md) · [查看测试](tests/)
+
+### V3.2 日志遮挡与项目依赖识别
+
+只需了解命中数量时，可执行 `python -I -B "$ctx" log-count logs/build.log ERROR`。`$ctx` 的设置见下方项目地图示例。只返回**未被遮挡的命中行数**、输入字节数、角色和信任标记，不输出片段、相邻行、文件路径或查询词。命中为零也可能是相关行已被遮挡。
+
+**日志过滤**　匹配前规范化全角字符，识别多语凭据字段、验证码和带格式的电话，并检查相邻行。数字指标和解析器消息不再一概触发整行遮挡，同一行的其他字段仍会检查。可识别的文档链接在输出中替换为 `[link]`。规则仍可能出错，请勿输入私人日志或用秘密值检索。
+
+**依赖识别**　JS/TS 分析跳过常见注释、字符串示例和计算生成的导入路径，识别静态字符串形式的动态导入、`require.resolve` 和常用 TypeScript 扩展名映射。Markdown 支持实际使用的引用式链接，排除常见代码块和行内代码。新增扫描 `.mts`、`.cts` 和 `.markdown`。复杂正则字面量、嵌套模板、自定义模块解析和复杂 Markdown 仍可能误判。
+
+#### V3.1 与 V3.2 独立合成样例对照
+
+两项任务各用仓库外 20 个正例和 20 个反例。误挡正常行或多报依赖属于误报，放过敏感行或漏掉依赖属于漏报。两种比率分别以 20 个反例和 20 个正例为分母。
+
+| 项目 | 版本 | 准确率 | 误报 | 漏报 | 耗时 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 日志遮挡 | 3.1 | 42.5% | 15/20 | 8/20 | 285.959 毫秒 |
+| 日志遮挡 | 3.2 | 82.5% | 7/20 | 0/20 | 32.442 毫秒 |
+| 依赖识别 | 3.1 | 52.5% | 11/20 | 8/20 | 423.359 毫秒 |
+| 依赖识别 | 3.2 | 100% | 0/20 | 0/20 | 64.578 毫秒 |
+
+首轮日志样例用于继续调优，因此表中日志结果来自重新设计的盲测集。依赖识别样例未参与调优。旧版 40 个回归样例全部通过，单独统计。耗时为 Windows 本机单次累计，含读文件，不含生成样例，受缓存和负载影响。仍有 7 条正常日志被误挡，包括部分公开链接与计数信息。20 个正例未见漏报，不代表真实日志可以安全公开。
 
 ### V3.1 同标签用例与独立审核
 
@@ -277,7 +320,7 @@ python -I -B "$daily" auto bug boundary fail new
 
 **环境实测**　默认诊断检查 Python 命令和包的可用性。可信环境中执行 `python -I -B "$PWD/.codex/genesis-v2/doctor.py" --deep`，实际加载 Playwright、启动浏览器、验证本地页面并关闭。可将 `$env:GE_BROWSER_PATH` 设为可信 Chrome 或 Chromium 可执行文件的绝对路径。显式路径无效时直接报告失败。`GE_PLAYWRIGHT_PATH` 单独指定模块。
 
-**仓库外合成评测**　使用仓库外新增样例，正负各半。耗时为 Windows 本机单次运行各用例累计，审核包含命令行启动，其他两项包含文件读取，均不含造数据时间。
+**V3.1 历史评测结果**　使用仓库外新增样例，正负各半。耗时为 Windows 本机单次运行各用例累计，审核包含命令行启动，其他两项包含文件读取，均不含造数据时间。
 
 | 项目 | 样例数 | 准确率 | 误报 | 漏报 | 耗时 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -326,6 +369,7 @@ python -I -B "$ev" run bug 12
 $ctx = "$PWD/.codex/genesis-v2/context_ge.py"
 python -I -B "$ctx" map .
 python -I -B "$ctx" map src util.py
+python -I -B "$ctx" log-count logs/build.log ERROR
 python -I -B "$ctx" log logs/build.log ERROR 6
 ```
 
@@ -432,7 +476,7 @@ python -I -B "$ge" status
 | `pause` / `resume` | 暂停或恢复项目学习。暂停会作废未完成记录，恢复后重新检查开关 |
 | `forget` | 清除本项目学习数据并暂停，无法通过 resume 找回。请仅在确认删除时使用 |
 
-自动学习开关只管理 V3.1 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
+自动学习开关只管理 V3.2 的 `auto` 流程。旧版手动 `observe`、开放技能库和独立配置的钩子另行管理。请勿同时启用重复的采集流程。
 
 ### 逐条管理经验与统计长期效果
 
@@ -482,7 +526,7 @@ python -I -B "$PWD/.codex/genesis-v2/doctor.py"
 
 ### 五、升级、卸载与数据保护
 
-- **V2.1–V3.0 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
+- **V2.1–V3.1 托管安装**：解压新版本到独立目录，再次双击安装。安装器核对清单，重复执行相同版本不会重复追加规则。正常写入异常会尝试回滚，断电或并发编辑时仍需核查文件。 原用户级安装请选择**当前用户全局**原地升级，需继续使用旧工具时选高级版。另装项目版会使用独立数据，不会自动迁移全局历史。
 - **手动安装或自定义配置**：先备份原工具目录、角色 TOML 和 AGENTS.md。若原目录是干净的 Git 克隆，可先检查 `git status`，再从该仓库执行 `git pull --ff-only` 并运行安装器。原地已有的相同文件仍归用户管理。自定义角色、旧规则或不同内容的旧文件需人工合并。不能确认差异时保留原配置，先在独立用户环境试装。
 - **隐私**：本地回归库包含项目和会话的带密钥摘要、分类、状态与时间。开放技能库依赖 Windows DPAPI。不要上传隐藏数据目录、数据库、会话记录或日志。卸载会保留本地数据，再安装后原有项目开关也可能恢复，需要时先执行 `auto off`。
 
@@ -500,4 +544,4 @@ python -I -B "$PWD/.codex/genesis-v2/setup_ge.py" --uninstall
 python -I -B -m unittest discover -s tests -v
 ```
 
-V3.1 在 Windows、Python 3.13.17 下通过 110 项测试。另测了双语安装菜单、V3.0 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。
+V3.2 在 Windows、Python 3.13.17 下通过 122 项测试。另测了双语安装菜单、V3.1 升级、Codex CLI 0.177.4 项目角色加载范围及 8 个浏览器样例。未覆盖全新电脑或所有 Codex 版本。安装器与 DPAPI 依赖 Windows，暂不支持 macOS 和 Linux。

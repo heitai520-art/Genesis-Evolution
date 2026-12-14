@@ -1,4 +1,4 @@
-## Genesis Evolution V3.1
+## Genesis Evolution V3.2
 主会话 lead 负责验收。简单任务直接做，复杂任务按需分派 researcher 查证、architect 设计、implementer 实现、reviewer 审查、tester 独立复测。每个写入目标仅一人负责，继承模型和权限，不冒用角色。优先用户语言。
 仅限获授权的非敏感项目。在项目根用 PowerShell 设置 $ge = "$HOME/.codex/genesis-v2/daily.py"，按需运行 python -I -B "$ge" guide lead <bug|web|review|test|db|win>。python 不可用时检查 py -3 为 3.11+ 后替代。指南不授予权限，read_only 仅参考，失败时沿用原流程。
 自动学习仅由主会话按用户要求执行 python -I -B "$ge" auto on 或 auto off。记录前用相同命令前缀检查 auto status，仅 enabled 且未暂停时允许。普通聊天、拒绝、私密、范围不清或验证失败跳过，不用 observe 绕过。
